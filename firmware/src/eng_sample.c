@@ -57,9 +57,9 @@ static uint32_t pow2_q16(int32_t d16)
 _Static_assert(SMP_USER_BASE + SMP_USER_FLASH_SLOTS * SMP_USER_SIZE <= FL_SLOT_HI, "SMK: the user slot past FL_SLOT");
 #else
 #define SMP_USER_BASE 0xA0000u
-#define SMP_USER_HAS(k) 1
-#define SMP_SHOWN SMP_USER_SLOTS                     /* the slots offered (the editor's SMP_INFO) */
-#define SMP_PICK_MAX SMP_NALL - 1                    /* SAMPLE's SET, GRAIN's SOURCE: the last value */
+#define SMP_USER_HAS(k) 0                            /* no user slots: 0xA0000..0xDBFFF is the song store */
+#define SMP_SHOWN 0
+#define SMP_PICK_MAX (SMP_NSETS - 1)                 /* SAMPLE's SET, GRAIN's SOURCE: the built-in sets only */
 #endif
 #define SMP_USER_DATA 512u
 #define SMP_USER_MAGIC 0x504D5346u                  /* "FSMP" */
