@@ -94,9 +94,9 @@ static int ed_smp_erase(uint32_t k, uint32_t all)  /* header sector, or the whol
 {
     uint32_t i, took;
     int rc = 0;
-#if BOARD_SMK37
     if (!SMP_USER_HAS(k))
-        return -8;                                 /* SMK: USR2 / USR3 have no flash */
+        return -8;                                 /* no flash for this slot (SMK: USR2 / USR3; songs build: all) */
+#if BOARD_SMK37
     st_stock_release();                            /* before the first erase in USRFLASH: storage.c */
 #endif
     usr_nz[k] = 0;
