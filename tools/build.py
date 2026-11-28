@@ -326,8 +326,8 @@ def check(img, syms, dis, rt):
                  f"RAM code + .ramx {rtx} B of {rt_len}")
     if bss > ram_len:
         errors.append("RAM region overflow")
-        if pool_len - pool < 4096:                    # keep >= 4 KiB of the pool spare (app.ld POOL); (songs) was 8 KiB: the
-        errors.append(f"pool headroom {pool_len - pool} B < 4096 B")   # slots E..J's one record buffer (project.c proj_xslot) is 3.8 KiB of it
+    if pool_len - pool < 4096:  # (songs) was 8192
+        errors.append(f"pool headroom {pool_len - pool} B < 4096 B")
     return errors, notes
 
 
