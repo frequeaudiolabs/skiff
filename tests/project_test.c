@@ -1046,8 +1046,12 @@ int main(void)
         bad += check("  refused: a changed byte, another layout, a value past 127, an engine past the last, SONG 3, "
                      "an id past REST, REPS past CHAIN (flags: read)", ok);
         memset(proj_slot, 0, sizeof proj_slot);
+        bk_song = 1;                                                     /* (songs) the music's bank: only its slot is counted */
         ok = proj_pack2(&proj_slot[1], &a, PROJ_SKF) && proj_slot_refs(63u) == 1u && !proj_slot_refs(62u);
-        ok &= proj_pack2(&proj_slot[3], &a, &PROJ_SKF3) && proj_slot_refs(63u) == 2u;
+        bk_song = 3;
+        ok &= proj_pack2(&proj_slot[3], &a, &PROJ_SKF3) && proj_slot_refs(63u) == 1u;     /* (an SKF3 one's, the same count) */
+        bk_song = 0;
+        ok &= !proj_slot_refs(63u);                                       /* (an empty slot's: none; the others' are theirs) */
         memset(proj_slot, 0, sizeof proj_slot);
         bad += check("  pattern references: an SKF4 slot's entries counted, beside an SKF3 one's", ok);
     }

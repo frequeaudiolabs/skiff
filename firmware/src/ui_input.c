@@ -1782,7 +1782,7 @@ static void act_do(void)
             ui.act = ui.act2 = 0;
         } else if (proj_k3() == PK3_NEW) {
             ui.act = ui.act2 = 0;
-            project_new();
+            project_new(k);
         }
         else if (project_changed())
             confirm_open(CF_LOAD_PROJ, k);
@@ -2430,7 +2430,7 @@ static void ui_input(void)
             ui.confirm = 0;
             ui.force = 1;
             if (kind == CF_OVR_PROJ) {                  /* overwrite: the NAME screen writes it */
-                name_open(NK_PROJ_SAVE, ui.confirm_trk & 3u);
+                name_open(NK_PROJ_SAVE, ui.confirm_trk % NPROJ);
             } else if (kind == CF_OVR_USER) {
                 name_open(NK_USER_SAVE, ui.confirm_trk);
             } else if (kind == CF_ERASE_USER) {
@@ -2449,11 +2449,11 @@ static void ui_input(void)
             } else if (kind == CF_INIT_SOUND) {
                 undo_label = "INIT"; sound_init();   /* ((Skiff phase 7) DRUM-X: the factory kit too) */
             } else if (kind == CF_LOAD_PROJ) {
-                project_load(ui.confirm_trk & 3u);
+                project_load(ui.confirm_trk % NPROJ);
             } else if (kind == CF_ERASE_PROJ) {         /* ((1.2.1, #6) SAVE > PROJECT's DELETE, NEW) */
-                (void)project_erase(ui.confirm_trk & 3u);
+                (void)project_erase(ui.confirm_trk % NPROJ);
             } else if (kind == CF_NEW_PROJ) {
-                project_new();
+                project_new(ui.confirm_trk % NPROJ);
             } else if (kind == CF_CLEAR_SONG) {         /* ((2.5, 3A) SAVE > PROJECT's KNOB 3) */
                 song_wipe();
             } else if (kind == CF_CLEAR_TRKS) {

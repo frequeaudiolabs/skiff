@@ -467,6 +467,14 @@ typedef struct { uint8_t slot, repeat; } chain_row_t;
 #define NENT 16u
 #define PAT_NONE 0xFFu                 /* no pattern (an entry stores id + 1, 0 = empty: ui.c lists) */
 #define PAT_REST (NPAT + 1u)           /* (#28) what an entry stores for a REST (no pattern: ent_pat says PAT_NONE) */
+/* (songs) the project slots: A..D live in the retained cache (project.c proj_slot, .noinit) and in flash, E..J in flash
+ * only (storage.c OBJ_SONG0), read when asked (project.c proj_slot_at). Each slot owns a pattern bank of NPAT patterns
+ * (bank.c bk_song): ids 01..64 in every song, as ever. The SMK-37 keeps its four. */
+#if BOARD_SMK37
+#define NPROJ 4u
+#else
+#define NPROJ 10u
+#endif
 enum { SONG_OFF, SONG_ON, SONG_ONCE };   /* ui.c lists.song ((2.0, #47, the user's pick 4A) ONCE: bank.c song_poll; a
                                           * project holding it: firmware before refuses it, as a REST) */
 #define REPS_CHAIN 16u                 /* (2.0, #44, 3A) an entry's REPS byte (0..15: 1x..16x): on CHAIN into the next

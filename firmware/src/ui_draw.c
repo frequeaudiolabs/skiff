@@ -1354,8 +1354,8 @@ static void confirm_text(char *a, char *b)
     switch (ui.confirm) {
     case CF_OVR_PROJ:
         str_cpy(a, "OVERWRITE PROJECT A?", 24);
-        a[18] = (char)('A' + (k & 3u));
-        if (!project_name(k & 3u, b))                   /* the project's name */
+        a[18] = (char)('A' + (k % NPROJ));
+        if (!project_name(k % NPROJ, b))                   /* the project's name */
             b[0] = 0;
         break;
     case CF_CLEAR_SONG:                                 /* ((2.5, 3A) SAVE > PROJECT's KNOB 3) */
@@ -1377,8 +1377,8 @@ static void confirm_text(char *a, char *b)
         break;
     case CF_ERASE_PROJ:                                 /* ((1.2.1, #6) SAVE > PROJECT's DELETE) */
         str_cpy(a, "DELETE PROJECT A?", 24);
-        a[15] = (char)('A' + (k & 3u));
-        if (!project_name(k & 3u, b))
+        a[15] = (char)('A' + (k % NPROJ));
+        if (!project_name(k % NPROJ, b))
             b[0] = 0;
         break;
     case CF_NEW_PROJ:                                   /* ((1.2.1, #6) NEW over music changed since its save) */
@@ -1387,8 +1387,8 @@ static void confirm_text(char *a, char *b)
         break;
     case CF_LOAD_PROJ:                                  /* (Skiff U1) the session goes: the project's name under it */
         str_cpy(a, "LOAD PROJECT A?", 24);
-        a[13] = (char)('A' + (k & 3u));
-        if (!project_name(k & 3u, b))
+        a[13] = (char)('A' + (k % NPROJ));
+        if (!project_name(k % NPROJ, b))
             b[0] = 0;
         break;
     case CF_INIT_SOUND:

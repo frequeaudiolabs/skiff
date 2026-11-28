@@ -25,7 +25,7 @@ static int project_save_as(uint32_t slot, const char *name);
 static int project_name(uint32_t slot, char *b);
 static int project_rename(uint32_t slot, const char *name);
 static int project_erase(uint32_t slot);   /* (1.2.1, #6) SAVE > PROJECT: DELETE, NEW (project.c) */
-static void project_new(void);
+static void project_new(uint32_t slot);
 static int step_page(uint32_t g) { return g == GR_ROLL; }   /* (Skiff 2.0) NOTES: the keys write (REC) or pick there */
 #define BANK_SLOTS 16u                         /* Skiff: the pattern bank (bank.c): A..P a track */
 static int bank_used(uint32_t k, uint32_t s);
@@ -48,6 +48,9 @@ static uint16_t chain_p0[NTRK] __attribute__((section(".pool"))), chain_pl[NTRK]
 static uint32_t chain_tail_len(uint32_t k, uint32_t p);
 static int keep_all(void);                       /* (Skiff phase 5) bank.c: keeping the tracks' patterns */
 static int keep_poll(void);
+static int bsong_copy(uint32_t from, uint32_t to);   /* (songs) bank.c: song from's patterns into to's bank (a SAVE to another slot) */
+static int bsong_drop(uint32_t s);                  /* (songs) bank.c: song s's chunks off the flash */
+static void bsong_switch(uint32_t s);               /* (songs) bank.c: the music works in song s's bank */
 static uint32_t keep_waiting(void);
 static int pat_load(track_t *t, uint32_t id);
 static int pool_used(uint32_t id);

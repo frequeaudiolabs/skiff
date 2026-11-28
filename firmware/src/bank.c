@@ -42,19 +42,31 @@ static int bk_ver(uint32_t v) { return v == BK_VER || v == BK_VER2 || v == BK_VE
 #define BK_MOT (BK_NUDGE + NSTEP / 4u * 3u)
 #define BK_REC (BK_MOT + MOTION_MAX * 4u)
 #define BK_LEN (BK_PER * BK_REC)                   /* a chunk's payload */
+/* (songs) every project slot owns a bank of NPAT patterns (ids 01..64 in each song, as ever): BK_SONGS banks of
+ * BK_CHUNKS chunks, a chunk's number on flash (the commit record's `chunk`) song x BK_CHUNKS + its own. Only the chunks
+ * that hold something take a sector; the sectors are shared by all songs (FM-1: 68, after the user sample slots went:
+ * 0xE7000.., 0xEA000.. and 0xAC000..0xDBFFF). Two sectors stay spare (bk_write). The SMK-37 keeps one bank of 20. */
+#if BOARD_SMK37
+#define BK_SONGS 1u
 #define BK_NSECT 20u
+#else
+#define BK_SONGS NPROJ
+#define BK_NSECT 68u
+#endif
+#define BK_CUR ((BK_SONGS > 1u) ? bk_song % BK_SONGS : 0u)   /* the song the music works in (project.c bk_song) */
 #define BK_NONE 0xFFu
 #define BK_MAGIC 0x31424B53u                       /* "SKB1" */
-_Static_assert(BK_REC == 888u && BK_LEN <= 4096u - 256u && BK_CHUNKS + 4u == BK_NSECT, "pattern bank layout");
+_Static_assert(BK_REC == 888u && BK_LEN <= 4096u - 256u && BK_CHUNKS + 4u <= BK_NSECT && BK_SONGS * BK_CHUNKS < 255u,
+               "pattern bank layout");
 typedef struct { uint32_t magic, chunk, seq, len, sum, rsv[2], hsum; } bk_hdr_t;   /* at a sector's 0 */
 static const uint8_t BK_TIME[5] = {P_SLEN, P_SDIV, P_SSWING, P_SGATE, P_DIR};
 
 static struct {
-    uint8_t sect[BK_CHUNKS];                       /* each chunk's current sector + 1 (0: never saved, all empty) */
+    uint8_t sect[BK_SONGS][BK_CHUNKS];             /* each song's chunks' current sector + 1 (0: never saved, all empty) */
     uint32_t top;                                  /* the newest sequence (a save: + 1) */
     uint8_t next;                                  /* the sector a save tries first (round: wear) */
-    uint8_t len[BK_POOL];                          /* each pattern's LEN, 0 = empty (the page) */
-    uint8_t div[BK_POOL];                          /* ((2.5, 2B) .. its DIV (N_DIV): a song's bars, song_at) */
+    uint8_t len[BK_SONGS][BK_POOL];                /* each pattern's LEN, 0 = empty (the page) */
+    uint8_t div[BK_SONGS][BK_POOL];                /* ((2.5, 2B) .. its DIV (N_DIV): a song's bars, song_at) */
     uint32_t gen;                                  /* any change (the page redraws) */
 } bk;
 static uint8_t bk_buf[BK_LEN] __attribute__((section(".pool")));   /* a chunk read, changed and written */
@@ -81,7 +93,13 @@ _Static_assert(FL_BANK_HI - FL_BANK_LO == BK_NSECT * 0x1000u && FL_BANK_LO >= FL
                "SMK: the pattern pool's sectors");
 static uint32_t bk_sector(uint32_t i) { return FL_BANK_LO + i % BK_NSECT * 0x1000u; }
 #else
-static uint32_t bk_sector(uint32_t i) { return i < 2u ? 0xE7000u + i * 0x1000u : 0xEA000u + (i - 2u) * 0x1000u; }
+/* (songs) 0xE7000..0xE8FFF (2), 0xEA000..0xFBFFF (18: V15's USR region, ota.c puts it back on the way to the stock
+ * firmware), then 0xAC000..0xDBFFF (48: the user sample slots' flash, eng_sample.c SMP_USER_HAS) */
+static uint32_t bk_sector(uint32_t i)
+{
+    i %= BK_NSECT;
+    return i < 2u ? 0xE7000u + i * 0x1000u : i < 20u ? 0xEA000u + (i - 2u) * 0x1000u : 0xAC000u + (i - 20u) * 0x1000u;
+}
 #endif
 static uint32_t bk_chunk(uint32_t id) { return id % BK_POOL / BK_PER; }
 
@@ -98,7 +116,8 @@ static uint8_t *bk_at(uint32_t off)
 #if BOARD_SMK37
     uint32_t i = (off - FL_BANK_LO) >> 12;
 #else
-    uint32_t i = off < 0xEA000u ? (off - 0xE7000u) >> 12 : ((off - 0xEA000u) >> 12) + 2u;
+    uint32_t i = off >= 0xAC000u && off < 0xDC000u ? ((off - 0xAC000u) >> 12) + 20u
+                 : off < 0xEA000u ? (off - 0xE7000u) >> 12 : ((off - 0xEA000u) >> 12) + 2u;
 #endif
     return &bk_ram[i % BK_NSECT][off & 0xFFFu];
 }
@@ -121,7 +140,7 @@ static int bk_head(uint32_t i, bk_hdr_t *h)        /* sector i's commit record v
 {
     if (bk_read(bk_sector(i), h, sizeof *h))
         return -1;
-    return h->magic == BK_MAGIC && h->chunk < BK_CHUNKS && h->len == BK_LEN &&
+    return h->magic == BK_MAGIC && h->chunk < BK_SONGS * BK_CHUNKS && h->len == BK_LEN &&
            h->hsum == proj_hash(h, sizeof *h - 4u) ? 0 : -1;
 }
 static int bk_body(uint32_t i, const bk_hdr_t *h)  /* its payload -> bk_buf, the hash right: 0 */
@@ -135,55 +154,76 @@ static void bk_lens(uint32_t c)                    /* chunk c's patterns (in bk_
     for (r = 0; r < BK_PER; r++) {
         const uint8_t *p = bk_buf + r * BK_REC;
         int32_t len = (int32_t)p[2] - 64;
-        bk.len[c % BK_CHUNKS * BK_PER + r] = (uint8_t)(!bk_ver(p[0]) ? 0 : len < 1 ? 1 : len > (int32_t)NSTEP ? NSTEP : len);
-        bk.div[c % BK_CHUNKS * BK_PER + r] = (uint8_t)(p[3] >= 64u && p[3] < 74u ? p[3] - 64u : 2u);
+        bk.len[BK_CUR][c % BK_CHUNKS * BK_PER + r] = (uint8_t)(!bk_ver(p[0]) ? 0 : len < 1 ? 1 : len > (int32_t)NSTEP ? NSTEP : len);
+        bk.div[BK_CUR][c % BK_CHUNKS * BK_PER + r] = (uint8_t)(p[3] >= 64u && p[3] < 74u ? p[3] - 64u : 2u);
     }
 }
 
-/* persist_boot (main.c): each chunk's newest copy whose payload checks (a torn or damaged one: the copy before) */
+/* persist_boot (main.c): each song's chunks' newest copy whose payload checks (a torn or damaged one: the copy before).
+ * The song the music works in (bk_song) is the one the settings kept: persist_boot read it, before this */
 static void bank_boot(void)
 {
-    bk_hdr_t h[BK_NSECT];
-    uint8_t ok[BK_NSECT];
-    uint32_t i, c;
+    uint32_t seq[BK_NSECT], sum[BK_NSECT], i, sg, c;
+    uint8_t chk[BK_NSECT], ok[BK_NSECT], keep;
     memset(&bk, 0, sizeof bk);
     memset(pend_id, PAT_NONE, sizeof pend_id);     /* (phase 5: nothing waiting to be kept) */
     bk_bufc = 0;
+    keep = bk_song;
     if (!BK_ON)
         return;
     for (i = 0; i < BK_NSECT; i++) {
-        ok[i] = bk_head(i, &h[i]) == 0;
-        if (ok[i] && (bk.top == 0u || bk_newer(h[i].seq, bk.top)))
-            bk.top = h[i].seq;
+        bk_hdr_t h;
+        ok[i] = bk_head(i, &h) == 0;
+        if (!ok[i])
+            continue;
+        seq[i] = h.seq;
+        sum[i] = h.sum;
+        chk[i] = (uint8_t)h.chunk;
+        if (bk.top == 0u || bk_newer(h.seq, bk.top))
+            bk.top = h.seq;
     }
-    for (c = 0; c < BK_CHUNKS; c++)
-        for (;;) {
-            uint32_t best = BK_NONE;
-            for (i = 0; i < BK_NSECT; i++)
-                if (ok[i] && h[i].chunk == c && (best == BK_NONE || bk_newer(h[i].seq, h[best].seq)))
-                    best = i;
-            if (best == BK_NONE)
-                break;
-            if (bk_body(best, &h[best]) == 0) {
-                bk.sect[c] = (uint8_t)(best + 1u);
-                bk_lens(c);
-                break;
+    for (sg = 0; sg < BK_SONGS; sg++)
+        for (c = 0; c < BK_CHUNKS; c++)
+            for (;;) {
+                uint32_t best = BK_NONE;
+                bk_hdr_t hb;
+                for (i = 0; i < BK_NSECT; i++)
+                    if (ok[i] && chk[i] == sg * BK_CHUNKS + c && (best == BK_NONE || bk_newer(seq[i], seq[best])))
+                        best = i;
+                if (best == BK_NONE)
+                    break;
+                hb.sum = sum[best];
+                if (bk_body(best, &hb) == 0) {
+                    bk_song = (uint8_t)sg;        /* (bk_lens writes the current song's) */
+                    bk.sect[sg][c] = (uint8_t)(best + 1u);
+                    bk_lens(c);
+                    break;
+                }
+                ok[best] = 0;
             }
-            ok[best] = 0;
-        }
+    bk_song = keep;
 }
 
 static uint32_t bk_free(void)                      /* a sector holding no chunk's current copy, from bk.next on */
 {
-    uint32_t i, j, used;
+    uint32_t i, j, g, used;
     for (i = 0; i < BK_NSECT; i++) {
         uint32_t s = (bk.next + i) % BK_NSECT;
-        for (used = 0, j = 0; j < BK_CHUNKS; j++)
-            used |= bk.sect[j] == s + 1u;
+        for (used = 0, g = 0; g < BK_SONGS; g++)
+            for (j = 0; j < BK_CHUNKS; j++)
+                used |= bk.sect[g][j] == s + 1u;
         if (!used)
             return s;
     }
     return BK_NONE;
+}
+static uint32_t bk_sectors_used(void)             /* sectors holding some song's current chunk */
+{
+    uint32_t g, j, n = 0;
+    for (g = 0; g < BK_SONGS; g++)
+        for (j = 0; j < BK_CHUNKS; j++)
+            n += bk.sect[g][j] != 0u;
+    return n;
 }
 /* bk_buf -> chunk c's next copy, the commit record last, then read back: 0 written */
 static int bk_write(uint32_t c)
@@ -193,6 +233,8 @@ static int bk_write(uint32_t c)
     int rc;
     if (to == BK_NONE)
         return -1;
+    if (!bk.sect[BK_CUR][c] && bk_sectors_used() + 3u > BK_NSECT)   /* (songs) a chunk new to the song: two sectors stay */
+        return -1;                                                   /* spare, or a full flash could not save at all */
     base = bk_sector(to);
     if ((rc = bk_erase(base)) != 0)
         return rc;
@@ -200,7 +242,7 @@ static int bk_write(uint32_t c)
         if ((rc = bk_prog(base + 256u + off, bk_buf + off, BK_LEN - off > 256u ? 256u : BK_LEN - off)) != 0)
             return rc;
     h.magic = BK_MAGIC;
-    h.chunk = c;
+    h.chunk = BK_CUR * BK_CHUNKS + c;
     h.seq = bk.top + 1u;
     h.len = BK_LEN;
     h.sum = proj_hash(bk_buf, BK_LEN);
@@ -210,7 +252,7 @@ static int bk_write(uint32_t c)
         return rc;
     if (bk_head(to, &chk) || memcmp(&chk, &h, sizeof h) || bk_body(to, &chk))
         return -7;                                 /* (a part that does not keep what it is given: not SAVED) */
-    bk.sect[c] = (uint8_t)(to + 1u);
+    bk.sect[BK_CUR][c] = (uint8_t)(to + 1u);
     bk.top = h.seq;
     bk.next = (uint8_t)((to + 1u) % BK_NSECT);
     bk.gen++;
@@ -271,13 +313,86 @@ static int bk_pack(uint8_t *r, const track_t *t)
 static int bk_load(uint32_t c)
 {
     bk_bufc = 0;
-    if (!bk.sect[c]) {
+    if (!bk.sect[BK_CUR][c]) {
         memset(bk_buf, 0, BK_LEN);
         return 0;
     }
-    return bk_read(bk_sector(bk.sect[c] - 1u) + 256u, bk_buf, BK_LEN) ? 2 : 0;
+    return bk_read(bk_sector(bk.sect[BK_CUR][c] - 1u) + 256u, bk_buf, BK_LEN) ? 2 : 0;
 }
 /* record rec -> pattern id (rec 0: the pattern emptied): 0 done, 2 not (the transport runs, a flash error), 3 no flash */
+/* (songs) song s's chunks off the flash: every sector whose commit record names one of them, the stale copies too (a
+ * newer-looking copy left behind would come back at the next boot). The transport stopped (an erase mutes the audio).
+ * 0 done, else a flash error */
+static int bsong_drop(uint32_t s)
+{
+    uint32_t i, rc = 0;
+    s %= BK_SONGS;
+    if (BK_ON)
+        for (i = 0; i < BK_NSECT; i++) {
+            bk_hdr_t h;
+            if (bk_head(i, &h) == 0 && h.chunk / BK_CHUNKS == s)
+                rc |= (uint32_t)(bk_erase(bk_sector(i)) != 0);
+        }
+    memset(bk.sect[s], 0, sizeof bk.sect[s]);
+    memset(bk.len[s], 0, sizeof bk.len[s]);
+    memset(bk.div[s], 0, sizeof bk.div[s]);
+    bk_bufc = 0;
+    bk.gen++;
+    return (int)rc;
+}
+/* (songs) song `from`'s patterns into song `to`'s bank, which is emptied first: a SAVE to another slot is a copy of the
+ * song with its own patterns (edits to one no longer reach the other). Whole chunks, only the ones that hold something.
+ * The transport stopped. 0 done, 1 no room, 2 a flash error (`to` is left partly written: the caller says so) */
+static int bsong_copy(uint32_t from, uint32_t to)
+{
+    uint32_t c, keep = bk_song;
+    int rc = 0;
+    from %= BK_SONGS;
+    to %= BK_SONGS;
+    if (from == to || !BK_ON)
+        return 0;
+    {   /* room first: `to`'s own sectors go, `from`'s chunks come, and two stay spare. Nothing is touched if it cannot be */
+        uint32_t used = bk_sectors_used(), mine = 0, need = 0;
+        for (c = 0; c < BK_CHUNKS; c++) {
+            mine += bk.sect[to][c] != 0u;
+            need += bk.sect[from][c] != 0u;
+        }
+        if (used - mine + need + 2u > BK_NSECT)
+            return 1;
+    }
+    if (bsong_drop(to))
+        return 2;
+    for (c = 0; c < BK_CHUNKS && !rc; c++) {
+        if (!bk.sect[from][c])
+            continue;
+        if (bk_read(bk_sector(bk.sect[from][c] - 1u) + 256u, bk_buf, BK_LEN)) {
+            rc = 2;
+            break;
+        }
+        bk_bufc = 0;
+        bk_song = (uint8_t)to;                     /* (bk_write: the chunk's number and the reserve are the song's) */
+        rc = bk_write(c);
+        if (!rc)
+            bk_lens(c);
+        rc = rc ? (rc == -1 ? 1 : 2) : 0;
+        bk_song = (uint8_t)keep;
+    }
+    bk_bufc = 0;
+    bk.gen++;
+    return rc;
+}
+/* (songs) the music goes to song s's bank (project load / save to another slot): what the tracks kept is in the one it
+ * came from first (keep_all: the caller's) */
+static void bsong_switch(uint32_t s)
+{
+    s %= BK_SONGS;
+    if (s == BK_CUR)
+        return;
+    bk_song = (uint8_t)s;
+    bk_bufc = 0;
+    bk.gen++;
+}
+
 static int pool_put(uint32_t id, const uint8_t *rec)
 {
     uint32_t c = bk_chunk(id);
@@ -314,7 +429,7 @@ static uint32_t pend_free(void)                    /* the slots free */
 static int pool_used(uint32_t id)
 {
     uint32_t i = pend_at(id);
-    return i < PEND_N ? bk_ver(pend_rec[i][0]) : bk.len[id % BK_POOL] != 0u;
+    return i < PEND_N ? bk_ver(pend_rec[i][0]) : bk.len[BK_CUR][id % BK_POOL] != 0u;
 }
 /* pattern id's record as it is now -> r: its waiting copy, else flash's: 0, 1 none (empty, or one no firmware wrote) */
 static int pat_read(uint32_t id, uint8_t *r)
@@ -322,8 +437,8 @@ static int pat_read(uint32_t id, uint8_t *r)
     uint32_t i = pend_at(id), c = bk_chunk(id);
     if (i < PEND_N)
         memcpy(r, pend_rec[i], BK_REC);
-    else if (!bk.len[id % BK_POOL] || !bk.sect[c] ||
-             bk_read(bk_sector(bk.sect[c] - 1u) + 256u + id % BK_PER * BK_REC, r, BK_REC))
+    else if (!bk.len[BK_CUR][id % BK_POOL] || !bk.sect[BK_CUR][c] ||
+             bk_read(bk_sector(bk.sect[BK_CUR][c] - 1u) + 256u + id % BK_PER * BK_REC, r, BK_REC))
         return 1;
     return bk_ver(r[0]) && (r[7] & 127u) <= MOTION_MAX ? 0 : 1;
 }
@@ -413,7 +528,7 @@ static uint32_t pool_find(const uint8_t *r)
     int32_t len = (int32_t)r[2] - 64;
     for (id = 0; id < BK_POOL; id++) {
         i = pend_at(id);
-        if (!pool_used(id) || (i == PEND_N && bk.len[id] != (uint8_t)(len < 1 ? 1 : len > (int32_t)NSTEP ? NSTEP : len)))
+        if (!pool_used(id) || (i == PEND_N && bk.len[BK_CUR][id] != (uint8_t)(len < 1 ? 1 : len > (int32_t)NSTEP ? NSTEP : len)))
             continue;
         if (!pat_read(id, bk_buf) && !memcmp(bk_buf, r, BK_REC)) {
             bk_bufc = 0;
@@ -465,7 +580,7 @@ static uint32_t pool_len(uint32_t id)               /* pattern id's LEN, 0 empty
     uint32_t i = pend_at(id);
     int32_t len;
     if (i == PEND_N)
-        return bk.len[id % BK_POOL];
+        return bk.len[BK_CUR][id % BK_POOL];
     if (!bk_ver(pend_rec[i][0]))
         return 0;
     len = (int32_t)pend_rec[i][2] - 64;
@@ -475,7 +590,7 @@ static int bank_used(uint32_t k, uint32_t e) { uint32_t id = ent_pat(k, e); retu
 static int ent_on(uint32_t k, uint32_t e) { return bank_used(k, e) || ent_rest(k, e); }   /* (#28) a pattern or a REST */
 static uint32_t pool_div(uint32_t id)               /* ((2.5, 2B) pattern id's DIV (N_DIV), as pool_len) */
 {
-    uint32_t i = pend_at(id), d = i == PEND_N ? bk.div[id % BK_POOL] : (uint32_t)pend_rec[i][3] - 64u;
+    uint32_t i = pend_at(id), d = i == PEND_N ? bk.div[BK_CUR][id % BK_POOL] : (uint32_t)pend_rec[i][3] - 64u;
     return d < 10u ? d : 2u;
 }
 /* (2.5, the user's 2B) a song you can follow, in 48ths of a quarter (voice.c DIV_48; a bar: 192): entry e of track k,
@@ -2040,11 +2155,11 @@ static const uint8_t *bank_chunk(uint32_t c, uint32_t *len)
     uint32_t r;
     c %= BK_CHUNKS;
     *len = 0;
-    if (!bk.sect[c])
+    if (!bk.sect[BK_CUR][c])
         return bk_buf;
     if (bk_bufc != c + 1u) {
         bk_bufc = 0;
-        if (bk_read(bk_sector(bk.sect[c] - 1u) + 256u, bk_buf, BK_LEN))
+        if (bk_read(bk_sector(bk.sect[BK_CUR][c] - 1u) + 256u, bk_buf, BK_LEN))
             return bk_buf;
         bk_bufc = (uint8_t)(c + 1u);
     }
@@ -2080,7 +2195,7 @@ static int bank_restore(uint32_t c, const uint8_t *b, uint32_t len)
     uint32_t k;
     c %= BK_CHUNKS;
     bk_bufc = 0;
-    if (!len && !bk.sect[c])
+    if (!len && !bk.sect[BK_CUR][c])
         return 0;                                  /* (empty here too) */
     if (!BK_ON)
         return 1;

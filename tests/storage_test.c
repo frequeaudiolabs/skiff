@@ -106,17 +106,41 @@ int main(void)
     /* the user presets' FM6 patches (1.0.3) in the two sectors of the retired FM6 bank: 0x9F000 (after the projects)
      * and 0xFE000 (after the settings); the two objects share them, told apart by the commit record's type */
     bad += check("FM6 user preset patches (and the retired bank) in the sectors 0x9F000 / 0xFE000",
-                 OBJ_UPFM6 == OBJ_COUNT - 2 && OBJ_FM6BANK == OBJ_UPFM6 - 1 && st_sector(OBJ_UPFM6, 0) == 0x9F000u &&
+                 OBJ_UPFM6 == OBJ_AUTOSAVE - 1 && OBJ_FM6BANK == OBJ_UPFM6 - 1 && st_sector(OBJ_UPFM6, 0) == 0x9F000u &&
                      st_sector(OBJ_PROJECT0 + 3, 1) + 4096 == 0x9F000u && st_sector(OBJ_UPFM6, 1) == 0xFE000u &&
                      st_sector(OBJ_FM6BANK, 0) == 0x9F000u && st_sector(OBJ_FM6BANK, 1) == 0xFE000u &&
                      st_sector(OBJ_SETTINGS, 1) + 4096 == 0xFE000u);
+    /* (songs) the project slots E..J: A/B pairs from 0xA0000, after the FM6 pair (0x9F000) and clear of the user preset
+     * banks (0xDC000..) and of every other object; each loads what it saved and no other slot's */
+    {
+        uint8_t sbuf[500];
+        uint32_t o, p, ok = OBJ_COUNT == OBJ_SONG0 + 6u && st_sector(OBJ_SONG0, 0) == 0xA0000u &&
+                            st_sector(OBJ_SONG0 + 5u, 1) + 4096u == 0xAC000u;
+        for (o = OBJ_SONG0; o < OBJ_COUNT; o++)
+            for (p = 0; p < OBJ_COUNT; p++)
+                if (p != o)
+                    ok &= st_sector(p, 0) != st_sector(o, 0) && st_sector(p, 1) != st_sector(o, 1) &&
+                          st_sector(p, 0) != st_sector(o, 1) && st_sector(p, 1) != st_sector(o, 0);
+        for (o = 0; o < 6u; o++) {
+            memset(sbuf, (int)(0x30u + o), sizeof sbuf);
+            ok &= st_save(OBJ_SONG0 + o, sbuf, sizeof sbuf) == 0;
+        }
+        for (o = 0; o < 6u; o++) {
+            uint8_t g2[500];
+            ok &= st_load(OBJ_SONG0 + o, g2, sizeof g2) == 500 && g2[0] == 0x30u + o && g2[499] == 0x30u + o;
+        }
+        bad += check("(songs) project slots E..J: their own pairs from 0xA0000, apart from every object", ok);
+    }
     /* the autosave (1.2, project.c): its own pair 0xE5000 / 0xE6000, above the OTA staging, apart from every other
      * object; a save there touches no other object */
     {
-        uint32_t o, c, ok = OBJ_AUTOSAVE == OBJ_COUNT - 1 && st_sector(OBJ_AUTOSAVE, 0) == 0xE5000u &&
+        uint32_t o, c, ok = OBJ_AUTOSAVE == OBJ_SONG0 - 1 && st_sector(OBJ_AUTOSAVE, 0) == 0xE5000u &&
                                st_sector(OBJ_AUTOSAVE, 1) == 0xE6000u;
         static uint8_t snap[0x100000];
         for (o = 0; o < OBJ_AUTOSAVE; o++)
+            for (c = 0; c < 2u; c++)
+                ok &= st_sector(o, c) + 4096u <= 0xE5000u || st_sector(o, c) >= 0xE7000u;
+        for (o = OBJ_SONG0; o < OBJ_COUNT; o++)             /* (songs) the song slots are not in the autosave's pair either */
             for (c = 0; c < 2u; c++)
                 ok &= st_sector(o, c) + 4096u <= 0xE5000u || st_sector(o, c) >= 0xE7000u;
         memcpy(snap, nor, sizeof nor);

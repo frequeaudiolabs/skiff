@@ -282,6 +282,19 @@ _Static_assert(sizeof(project_v2_t) == 2552u && sizeof(project_v1_t) == 688u && 
                sizeof(project_v4_t) == 2680u, "formats 1 / 2 / 3 / 4 as they were stored");
 #endif
 project_store_t proj_slot[4] __attribute__((section(".noinit")));
+static uint8_t bk_song;                      /* (songs) the song whose pattern bank the music works in: its patterns' ids are the
+                                              * bank's (bank.c BK_CUR); the slot it was loaded from or last saved to, or the one
+                                              * before (a music on no slot keeps the bank it grew in). Kept in the settings
+                                              * (settings_persist.c room[0]) */
+static project_store_t *proj_slot_at(uint32_t slot);   /* (songs) A..D their cache, E..J read from flash when asked */
+/* (songs) the project slots E..J (4..9): flash only (storage.c OBJ_SONG0). One RAM copy, of the one last read or
+ * written (proj_xat); the used / name / OLD FORMAT of each is kept apart (xs_*: the SAVE page asks every 500 ms) */
+#if NPROJ > 4u
+static project_store_t proj_xslot __attribute__((section(".pool")));
+static uint8_t proj_xat = 0xFFu;
+static uint8_t xs_state[NPROJ - 4u] __attribute__((section(".pool")));            /* 0 empty, 1 used, 2 OLD FORMAT */
+static char xs_name[NPROJ - 4u][13] __attribute__((section(".pool")));            /* (PROJ_NAME_LEN + 1) */
+#endif
 
 #if FELUCCA_LEGACY
 /* the song chain the formats FUN6 .. SKF1 carry (rows of project slot A..D, repeats): read and checked, never
@@ -1155,9 +1168,14 @@ static int proj_pack2(project_store_t *out, const project_t *q, const proj_fmt_t
 static uint32_t proj_slot_refs(uint32_t id)
 {
     uint32_t sl, i, n = 0, np, off, w;
-    for (sl = 0; sl < 4u; sl++) {
-        const uint8_t *b = proj_slot[sl].raw;
-        const proj_fmt_t *f = proj_fmt_of(b, sizeof proj_slot[sl]);
+    for (sl = bk_song % NPROJ; sl < bk_song % NPROJ + 1u; sl++) {     /* (songs) the song's own saved project only */
+#ifdef PROJ_HOST                                                  /* (the host format test: the four slots) */
+        const project_store_t *ps = &proj_slot[sl & 3u];
+#else
+        const project_store_t *ps = proj_slot_at(sl);
+#endif
+        const uint8_t *b = ps->raw;
+        const proj_fmt_t *f = proj_fmt_of(b, sizeof *ps);
         np = b[66];
         if (f == &PROJ_SKF4)
             off = PROJ_ENT4, w = 4u;
@@ -1311,15 +1329,55 @@ static void proj_bound(project_t *q)
 }
 
 #if FELUCCA_FLASH
+static uint32_t proj_obj(uint32_t slot)             /* (songs) slot's storage object */
+{
+#if NPROJ > 4u
+    if (slot >= 4u)
+        return OBJ_SONG0 + slot - 4u;
+#endif
+    return OBJ_PROJECT0 + slot;
+}
+#endif
+/* (songs) slot's RAM copy, to be written (no read): A..D their cache, E..J the one extra copy */
+static project_store_t *proj_slot_ref(uint32_t slot)
+{
+    slot %= NPROJ;
+#if NPROJ > 4u
+    if (slot >= 4u) {
+        proj_xat = (uint8_t)slot;
+        return &proj_xslot;
+    }
+#endif
+    return &proj_slot[slot];
+}
+/* (songs) what the SAVE page asks of E..J without reading them: used (1), OLD FORMAT (2), empty (0); name 0: none */
+static void proj_note(uint32_t slot, int state, const uint8_t *name)
+{
+#if NPROJ > 4u
+    slot %= NPROJ;
+    if (slot >= 4u) {
+        xs_state[slot - 4u] = (uint8_t)state;
+        memset(xs_name[slot - 4u], 0, sizeof xs_name[0]);
+        if (state == 1 && name) {
+            char n[PROJ_NAME_LEN + 1u];
+            proj_name_get(n, name);
+            str_cpy(xs_name[slot - 4u], n, sizeof xs_name[0]);
+        }
+    }
+#else
+    (void)slot; (void)state; (void)name;
+#endif
+}
+#if FELUCCA_FLASH
 /* slot from flash into RAM (format 7, or format 6 / 5 / 4 / 3 / 2 / 1 converted; (2.0) SKF3, SKF4, and of a format of
  * before its magic alone: OLD FORMAT, proj_old) */
 static void proj_fetch(uint32_t slot)
 {
-    project_store_t *q = &proj_slot[slot & 3u];
+    project_store_t *q = proj_slot_ref(slot);
     const proj_fmt_t *f;
     int n;
     proj_wire_gen++;
-    n = st_load(OBJ_PROJECT0 + (slot & 3u), proj_wire_u.raw, sizeof proj_wire_u.raw);   /* ((2.0) a longer one too) */
+    n = st_load(proj_obj(slot % NPROJ), proj_wire_u.raw, sizeof proj_wire_u.raw);   /* ((2.0) a longer one too) */
     f = proj_fmt_of(proj_wire_u.raw, n);           /* (phase 5, 6, 2.0) SKF2 .. SKF4 stay as they are: they name their
                                                    * patterns */
     if (!proj_import(&proj_scratch, proj_wire_u.raw, n))
@@ -1333,11 +1391,48 @@ static void proj_fetch(uint32_t slot)
 #endif
             memset(q->raw, 0, 4);
     }
+#if NPROJ > 4u
+    if (slot % NPROJ >= 4u) {                       /* (songs) what the SAVE page shows of it */
+        if (proj_import(&proj_scratch, q, sizeof *q))
+            proj_note(slot, 1, (const uint8_t *)proj_scratch.name);
+        else
+            proj_note(slot, proj_old_magic(q->align) ? 2 : 0, 0);
+    }
+#endif
 }
 #endif
+/* (songs) slot's RAM copy as it is in flash: E..J are read when they are not the one held (A..D: their cache) */
+static project_store_t *proj_slot_at(uint32_t slot)
+{
+    slot %= NPROJ;
+#if NPROJ > 4u
+    if (slot >= 4u) {
+        if (proj_xat != slot) {
+#if FELUCCA_FLASH
+            if (flash_ok)
+                proj_fetch(slot);
+            else
+#endif
+            {
+                memset(&proj_xslot, 0, sizeof proj_xslot);
+                proj_xat = (uint8_t)slot;
+            }
+        }
+        return &proj_xslot;
+    }
+#endif
+    return &proj_slot[slot];
+}
 /* (2.0, D3) slot holds a project of a format of before (proj_fetch): kept as it is, OLD FORMAT, converted by the
  * editor's Restore or the installer (web/conv) */
-static int proj_old(uint32_t slot) { return !FELUCCA_LEGACY && proj_old_magic(proj_slot[slot & 3u].align); }
+static int proj_old(uint32_t slot)
+{
+#if NPROJ > 4u
+    if (slot % NPROJ >= 4u)
+        return !FELUCCA_LEGACY && xs_state[slot % NPROJ - 4u] == 2u;
+#endif
+    return !FELUCCA_LEGACY && proj_old_magic(proj_slot[slot % NPROJ].align);
+}
 
 static void project_capture(project_t *p)
 {
@@ -1396,6 +1491,12 @@ static int project_save_as(uint32_t slot, const char *name)
         ui_way(kr == 1 ? "PATTERNS FULL" : "SAVE ERROR", kr == 1 ? WAY_PATTERNS : "");
         return kr;
     }
+#if NPROJ > 4u
+    if (slot % NPROJ != bk_song && (kr = bsong_copy(bk_song, slot % NPROJ)) != 0) {   /* (songs) the song's own patterns */
+        ui_way(kr == 1 ? "PATTERNS FULL" : "SAVE ERROR", kr == 1 ? WAY_PATTERNS : "");
+        return kr;
+    }
+#endif
     project_capture(p);
     if (name) {
         memset(p->name, 0, sizeof p->name);
@@ -1406,21 +1507,25 @@ static int project_save_as(uint32_t slot, const char *name)
 
 #if FELUCCA_FLASH
     if (flash_ok) {
-        if (st_save(OBJ_PROJECT0 + (slot & 3u), &proj_wire, PROJ_SKF->size)) {
+        if (st_save(proj_obj(slot % NPROJ), &proj_wire, PROJ_SKF->size)) {
             ui_message("SAVE ERROR");
             return 2;
         }
-        memcpy(&proj_slot[slot & 3u], &proj_wire, sizeof proj_wire);
+        memcpy(proj_slot_ref(slot), &proj_wire, sizeof proj_wire);
+        proj_note(slot, 1, (const uint8_t *)p->name);
         proj_name_get(proj_name, (const uint8_t *)p->name);
-        proj_cur = (uint8_t)(slot & 3u);
+        proj_cur = (uint8_t)(slot % NPROJ);
+        bsong_switch(slot);                              /* (songs) the music's patterns are this slot's now */
         project_clean();
         ui_message("SAVED");
         return 0;
     }
 #endif
-    memcpy(&proj_slot[slot & 3u], &proj_wire, sizeof proj_wire);
+    memcpy(proj_slot_ref(slot), &proj_wire, sizeof proj_wire);
+    proj_note(slot, 1, (const uint8_t *)p->name);
     proj_name_get(proj_name, (const uint8_t *)p->name);
-    proj_cur = (uint8_t)(slot & 3u);
+    proj_cur = (uint8_t)(slot % NPROJ);
+    bsong_switch(slot);
     project_clean();
     ui_message("SAVED UNTIL POWER OFF");
     return 0;
@@ -1433,7 +1538,17 @@ static void project_cur_name(char *b) { str_cpy(b, proj_name, PROJ_NAME_LEN + 1u
 static int project_name(uint32_t slot, char *b)
 {
     b[0] = 0;
-    if (!proj_import(&proj_scratch, &proj_slot[slot & 3u], sizeof(project_store_t))) {
+#if NPROJ > 4u
+    if (slot % NPROJ >= 4u) {                           /* (songs) E..J: as read at boot or last saved, no flash read */
+        uint32_t st = xs_state[slot % NPROJ - 4u];
+        if (st == 2u)
+            str_cpy(b, "OLD FORMAT", PROJ_NAME_LEN + 1u);
+        else if (st == 1u)
+            str_cpy(b, xs_name[slot % NPROJ - 4u], PROJ_NAME_LEN + 1u);
+        return st != 0u;
+    }
+#endif
+    if (!proj_import(&proj_scratch, &proj_slot[slot % NPROJ], sizeof(project_store_t))) {
         if (!proj_old(slot))
             return 0;
         str_cpy(b, "OLD FORMAT", PROJ_NAME_LEN + 1u);
@@ -1449,13 +1564,14 @@ static int project_name(uint32_t slot, char *b)
 static int project_rename(uint32_t slot, const char *name)
 {
     project_t *p = &proj_scratch;
-    const proj_fmt_t *f = proj_fmt_of(&proj_slot[slot & 3u], sizeof(project_store_t));   /* (phase 5, 6) its format
+    project_store_t *src = proj_slot_at(slot);          /* (songs: E..J are read here, before the scratch is used) */
+    const proj_fmt_t *f = proj_fmt_of(src, sizeof(project_store_t));   /* (phase 5, 6) its format
                                                                                 * kept: SKF2 .. SKF4 name their patterns */
     if (transport_busy()) {
         ui_message("STOP TO SAVE");
         return 1;
     }
-    if (!proj_import(p, &proj_slot[slot & 3u], sizeof(project_store_t))) {
+    if (!proj_import(p, src, sizeof(project_store_t))) {
         ui_message(proj_old(slot) ? "OLD FORMAT" : "EMPTY SLOT");
         return 1;
     }
@@ -1468,13 +1584,14 @@ static int project_rename(uint32_t slot, const char *name)
     if (!proj_pack2(&proj_wire, p, f)) { ui_message("SAVE FORMAT ERROR"); return 2; }
 #endif
 #if FELUCCA_FLASH
-    if (flash_ok && st_save(OBJ_PROJECT0 + (slot & 3u), &proj_wire, f ? f->size : sizeof proj_wire)) {
+    if (flash_ok && st_save(proj_obj(slot % NPROJ), &proj_wire, f ? f->size : sizeof proj_wire)) {
         ui_message("SAVE ERROR");
         return 2;
     }
 #endif
-    memcpy(&proj_slot[slot & 3u], &proj_wire, sizeof proj_wire);
-    if (proj_cur == (slot & 3u)) {                      /* (the music's name too: as it was, saved or not) */
+    memcpy(proj_slot_ref(slot), &proj_wire, sizeof proj_wire);
+    proj_note(slot, 1, (const uint8_t *)p->name);
+    if (proj_cur == (slot % NPROJ)) {                      /* (the music's name too: as it was, saved or not) */
         int was = !project_changed();
         proj_name_get(proj_name, (const uint8_t *)p->name);
         if (was)
@@ -1594,9 +1711,10 @@ static void project_load(uint32_t slot)
     mom_back(0);                                  /* ((1.3) MOMENTARY: the values as they were, then the load) */
     memset(drum_mute, 0, sizeof drum_mute);       /* ((1.3) the DRUM lanes' mutes, performance state) */
 #if FELUCCA_FLASH
-    if (flash_ok && !proj_import(&proj_scratch, &proj_slot[slot & 3u], sizeof(project_store_t))) proj_fetch(slot);
+    if (slot % NPROJ < 4u && flash_ok && !proj_import(&proj_scratch, &proj_slot[slot % NPROJ], sizeof(project_store_t)))
+        proj_fetch(slot);
 #endif
-    if (!proj_import(&proj_scratch, &proj_slot[slot & 3u], sizeof(project_store_t))) {
+    if (!proj_import(&proj_scratch, proj_slot_at(slot), sizeof(project_store_t))) {
         ui_message(proj_old(slot) ? "OLD FORMAT" : "EMPTY SLOT");   /* ((2.0) converted by the editor's Restore) */
         return;
     }
@@ -1608,9 +1726,14 @@ static void project_load(uint32_t slot)
         ui_way("PATTERNS FULL", WAY_PATTERNS);
         return;
     }
-    if (!project_restore_runtime(&proj_scratch)) {
-        proj_cur = (uint8_t)(slot & 3u);
-        project_clean();
+    {   /* (songs) the song's own patterns: its bank; back to the one it was in if the load fails */
+        uint32_t was = bk_song;
+        bsong_switch(slot);
+        if (!project_restore_runtime(&proj_scratch)) {
+            proj_cur = (uint8_t)(slot % NPROJ);
+            project_clean();
+        } else
+            bsong_switch(was);
     }
 }
 
@@ -1661,6 +1784,7 @@ static void persist_boot(void)                    /* before settings_init / pane
         if (settings_import(&p, n)) {
             if (p.sks.magic != SKS_MAGIC)              /* (a PER4: as SKS1, written at the next change) */
                 memset(&p.sks, 0, sizeof p.sks);
+            bk_song = p.sks.room[0] < NPROJ ? p.sks.room[0] : 0u;   /* (songs) before the export below writes it over */
             persist_saved = p.sks;
             settings_export(&persist_saved);
         }
@@ -1670,6 +1794,10 @@ static void persist_boot(void)                    /* before settings_init / pane
         for (i = 0; i < 4u; i++)
             if (!proj_import(&proj_scratch, &proj_slot[i], sizeof(project_store_t)))
                 proj_fetch(i);
+#if NPROJ > 4u
+        for (i = 4u; i < NPROJ; i++)                /* (songs) E..J: what the SAVE page shows (one read each) */
+            proj_fetch(i);
+#endif
     }
     up_boot();                                     /* user presets */
 #endif
@@ -1678,7 +1806,11 @@ static void persist_boot(void)                    /* before settings_init / pane
 /* a project there, ((2.0) or one of a format of before: OLD FORMAT, kept until saved over or deleted) */
 static int project_used(uint32_t slot)
 {
-    return proj_import(&proj_scratch, &proj_slot[slot & 3u], sizeof(project_store_t)) || proj_old(slot);
+#if NPROJ > 4u
+    if (slot % NPROJ >= 4u)
+        return xs_state[slot % NPROJ - 4u] != 0u;
+#endif
+    return proj_import(&proj_scratch, &proj_slot[slot % NPROJ], sizeof(project_store_t)) || proj_old(slot);
 }
 
 static void settings_poll(void)
@@ -1805,7 +1937,7 @@ static void project_clean(void)                     /* a save or a load: the mus
     pj_clean = autosave_sig();
     pj_dirty = 0;
     pj_at = fm1_ms | 1u;
-    favorites.factory[15][0] = (uint8_t)(proj_cur < 4u ? proj_cur + 1u : 0u);
+    favorites.factory[15][0] = (uint8_t)(proj_cur < NPROJ ? proj_cur + 1u : 0u);
     memcpy(&favorites.factory[15][1], &pj_clean, 4);
     settings_save();
     autosave_soon();
@@ -1825,7 +1957,7 @@ static int project_changed(void)                    /* (now, not as last looked:
 }
 static uint32_t project_mark(void)
 {
-    return proj_cur < 4u ? ('A' + proj_cur) | (uint32_t)project_dirty() << 8 : 0u;
+    return proj_cur < NPROJ ? ('A' + proj_cur) | (uint32_t)project_dirty() << 8 : 0u;
 }
 /* power-on, the autosave back (autosave_boot): the slot it was and its value then; nothing restored: the music as it is
  * now (nothing there to lose) */
@@ -1838,7 +1970,7 @@ static void project_mark_boot(int restored)
         return;
     }
     pj_clean = 0;
-    if (k >= 1u && k <= 4u && project_used(k - 1u)) {
+    if (k >= 1u && k <= NPROJ && project_used(k - 1u)) {
         proj_cur = (uint8_t)(k - 1u);
         memcpy(&pj_clean, &favorites.factory[15][1], 4);
     }
@@ -1851,7 +1983,7 @@ static void project_mark_boot(int restored)
  * 0 done, 1 refused (playing, an empty slot), 2 failed (the slot as it was) */
 static int project_erase(uint32_t slot)
 {
-    slot &= 3u;
+    slot %= NPROJ;
     if (transport_busy()) {
         ui_message("STOP TO DELETE");
         return 1;
@@ -1861,12 +1993,17 @@ static int project_erase(uint32_t slot)
         return 1;
     }
 #if FELUCCA_FLASH
-    if (flash_ok && st_save(OBJ_PROJECT0 + slot, &proj_wire, 0)) {
+    if (flash_ok && st_save(proj_obj(slot), &proj_wire, 0)) {
         ui_message("DELETE ERROR");
         return 2;
     }
 #endif
-    memset(&proj_slot[slot], 0, sizeof proj_slot[slot]);
+    memset(proj_slot_ref(slot), 0, sizeof proj_slot[0]);
+    proj_note(slot, 0, 0);
+#if NPROJ > 4u
+    if (slot != bk_song)                                /* (songs) its patterns go with it: unless the music playing works */
+        (void)bsong_drop(slot);                          /* in that bank (it stays: its patterns are the music's) */
+#endif
     if (proj_cur == slot) {
         proj_cur = PROJ_NO_SLOT;
         pj_clean = autosave_sig() + 1u;
@@ -1883,7 +2020,7 @@ static int project_erase(uint32_t slot)
  * sounds, no steps, no lists, no motion, no scenes, the default DRUM-X kit), the way a load puts one in (stopped, the
  * tracks' patterns kept first, the ISR kept out while the sequencer's state changes). The unit's CLOCK MIDI IN TUNE and
  * SAVE's slot stay; unnamed and on no slot until SAVE writes one, with nothing to lose (clean) */
-static void project_new(void)
+static void project_new(uint32_t slot)
 {
     uint32_t i, k;
     mom_back(0);                                  /* ((1.3) MOMENTARY: as project_load) */
@@ -1894,6 +2031,14 @@ static void project_new(void)
         ui_way("PATTERNS FULL", WAY_PATTERNS);
         return;
     }
+#if NPROJ > 4u
+    slot %= NPROJ;                                    /* (songs) the new music works in the selected slot's bank: an empty */
+    if (!project_used(slot))                          /* slot's is cleared (what an unsaved music or a deleted song left) */
+        (void)bsong_drop(slot);
+    bsong_switch(slot);
+#else
+    (void)slot;
+#endif
     transport_req = 2;
     panic_req = (1u << NTRK) - 1u;
     fm1_irq_off();

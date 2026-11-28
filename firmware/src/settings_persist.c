@@ -177,4 +177,5 @@ static void settings_export(sks_t *s)
     s->panel = panel;
     s->bold = hold_to_stored(s->bold, settings_hold);
     sks_pack(s, (const uint8_t (*)[32])favorites.factory, favorites.user, favorites.filter);
+    s->room[0] = bk_song;                              /* (songs) the pattern bank the music works in (project.c) */
 }

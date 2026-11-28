@@ -90,6 +90,7 @@ static void fresh(void)                           /* a new unit: flash erased, t
     flash_ok = 1;
     fail_after = -1;
     erase_fail = 0;
+    bk_song = 0;                                  /* (songs) the music's bank: song A's */
     bank_boot();
     lists_clear();
     motion_lost = 0;
@@ -180,7 +181,8 @@ static int layout(void)
         ok &= s >= FL_BANK_LO && s + 0x1000u <= FL_BANK_HI && FL_GUARD(s, 0x1000u) &&
               (s >= SMP_USER_BASE + SMP_USER_FLASH_SLOTS * SMP_USER_SIZE || s + 0x1000u <= SMP_USER_BASE);
 #else
-        ok &= (s >= 0xE7000u && s + 0x1000u <= 0xE9000u) || (s >= 0xEA000u && s + 0x1000u <= 0xFC000u);
+        ok &= (s >= 0xE7000u && s + 0x1000u <= 0xE9000u) || (s >= 0xEA000u && s + 0x1000u <= 0xFC000u) ||
+              (s >= 0xAC000u && s + 0x1000u <= 0xDC000u);        /* (songs) the user samples' flash */
 #endif
         for (o = 0; o < OBJ_COUNT; o++)           /* apart from every storage.c object's sectors */
             for (c = 0; c < 2u; c++)
@@ -190,9 +192,9 @@ static int layout(void)
             ok &= bk_sector(o) != s;
     }
     bad += check(BOARD_SMK37 ? "20 sectors (SMK-37 Pro): USRFLASH after the user slot, nor any other object's" :
-                 "20 sectors: the VM area's last two, the package's USR region; not BTIF, nor any other object's", ok);
-    bad += check("a pattern 888 bytes (steps, NUDGE, timing, 64 motion records), 4 a sector, 16 chunks + 4 spare",
-                 BK_REC == 888u && BK_LEN <= 3840u && BK_CHUNKS == 16u && BK_NSECT == 20u);
+                 "68 sectors: the VM area's last two, the package's USR region, the user samples' flash; not BTIF, nor any object's", ok);
+    bad += check("a pattern 888 bytes (steps, NUDGE, timing, 64 motion records), 4 a sector, 16 chunks a song, 10 songs on 68 sectors",
+                 BK_REC == 888u && BK_LEN <= 3840u && BK_CHUNKS == 16u && BK_NSECT == (BOARD_SMK37 ? 20u : 68u) && BK_SONGS == (BOARD_SMK37 ? 1u : 10u));
     return bad;
 }
 
@@ -273,7 +275,7 @@ static int keep(void)
     rich(2, 7);
     ok &= bk_pack(r2, &trk[2]);
     e0 = erases_total();
-    ok &= pat_keep_rec(5, r1) == 0 && pool_used(5) && !bk.len[5] && pend_free() == PEND_N - 1u &&
+    ok &= pat_keep_rec(5, r1) == 0 && pool_used(5) && !bk.len[0][5] && pend_free() == PEND_N - 1u &&
           !pat_read(5, got) && !memcmp(got, r1, BK_REC) && erases_total() == e0;
     bad += check("keep: a record waits (not written), reads see it, the pool counts it", ok);
     ok = pat_keep_rec(5, r2) == 0 && pend_free() == PEND_N - 1u && !pat_read(5, got) && !memcmp(got, r2, BK_REC);
@@ -282,15 +284,15 @@ static int keep(void)
         ok &= pat_keep_rec(e, r1) == 0;
     ok &= !pend_free() && pat_keep_rec(5u + PEND_N, r1) == 1 && !pool_used(5u + PEND_N);
     bad += check("  PEND_N waiting (one a track): one more has no room (1), nothing taken", ok);
-    ok = pat_flush_one() == 0 && pend_free() == 3u && bk.len[5] && bk.len[7] && !bk.len[8];   /* (5 6 7: one chunk) */
-    ok &= pat_flush_one() == 0 && pend_free() == PEND_N && pat_flush_one() == 0 && erases_total() == e0 + 2u && bk.len[8];
+    ok = pat_flush_one() == 0 && pend_free() == 3u && bk.len[0][5] && bk.len[0][7] && !bk.len[0][8];   /* (5 6 7: one chunk) */
+    ok &= pat_flush_one() == 0 && pend_free() == PEND_N && pat_flush_one() == 0 && erases_total() == e0 + 2u && bk.len[0][8];
     power_cycle();
     ok &= pool_used(5) && !pat_read(5, got) && !memcmp(got, r2, BK_REC) && pool_used(6) && pend_free() == PEND_N;
     bad += check("  flushed a chunk a call (its waiting patterns in one write), then kept over a power cycle", ok);
     e0 = erases_total();
     ok = pat_keep_rec(5, r2) == 0 && pend_free() == PEND_N && erases_total() == e0;
     bad += check("  the same as stored: nothing waits, nothing written", ok);
-    ok = pat_keep_rec(6, zero) == 0 && !pool_used(6) && pat_flush_one() == 0 && !bk.len[6] && !pool_used(6);
+    ok = pat_keep_rec(6, zero) == 0 && !pool_used(6) && pat_flush_one() == 0 && !bk.len[0][6] && !pool_used(6);
     bad += check("  an empty record empties the pattern (at the flush)", ok);
     ok = pool_alloc() == 0u && pat_keep_rec(0, r1) == 0 && pool_alloc() == 1u;
     bad += check("  pool_alloc: the first empty id, a waiting one counts", ok);
@@ -507,7 +509,7 @@ static int torn(void)
     ok &= ent_go(0, 2) == 0;
     snap(&b, 0);
     bad += check("  then a whole one: the new C", ok && same(&c, &b));
-    nor[bk_sector(bk.sect[0] - 1u) + 256u + 1000u] ^= 0x10u;   /* the newest copy damaged */
+    nor[bk_sector(bk.sect[0][0] - 1u) + 256u + 1000u] ^= 0x10u;   /* the newest copy damaged */
     power_cycle();
     detach(0);
     ok = ent_go(0, 2) == 0;
@@ -1644,9 +1646,135 @@ static int song_chain(void)
     return bad;
 }
 
+
+/* (songs) every project slot owns a bank: the same id holds a different pattern in each song; a copy is the song's own
+ * patterns; a dropped song stays empty (its stale copies too); the sectors are shared and two stay spare */
+static int songs(void)
+{
+    int bad = 0, ok;
+    static uint8_t r1[BK_REC], r2[BK_REC], got[BK_REC];
+    uint32_t i, n, e0;
+#if BOARD_SMK37
+    return 0;                                         /* (the SMK-37 keeps one bank of 20 sectors) */
+#endif
+    fresh();
+    rich(1, 3);
+    ok = bk_pack(r1, &trk[1]);
+    rich(2, 7);
+    ok &= bk_pack(r2, &trk[2]);
+    bk_song = 0;
+    ok &= pat_keep_rec(5, r1) == 0 && pat_flush_one() == 0;
+    bsong_switch(3);
+    ok &= !pool_used(5) && pat_keep_rec(5, r2) == 0 && pat_flush_one() == 0 && pool_used(5);
+    ok &= !pat_read(5, got) && !memcmp(got, r2, BK_REC);
+    bsong_switch(0);
+    ok &= pool_used(5) && !pat_read(5, got) && !memcmp(got, r1, BK_REC);
+    power_cycle();
+    ok &= bk_song == 0u && !pat_read(5, got) && !memcmp(got, r1, BK_REC);
+    bsong_switch(3);
+    ok &= !pat_read(5, got) && !memcmp(got, r2, BK_REC);
+    bad += check("(songs) the same id in two songs: each its own pattern, kept over a power cycle", ok);
+
+    bsong_switch(0);
+    ok = bsong_copy(0, 4) == 0 && bk_song == 0u;
+    bsong_switch(4);
+    ok &= pool_used(5) && !pat_read(5, got) && !memcmp(got, r1, BK_REC);
+    ok &= pat_keep_rec(5, r2) == 0 && pat_flush_one() == 0;
+    bsong_switch(0);
+    ok &= !pat_read(5, got) && !memcmp(got, r1, BK_REC);
+    power_cycle();
+    bsong_switch(4);
+    ok &= !pat_read(5, got) && !memcmp(got, r2, BK_REC);
+    bad += check("(songs) a copy is the song's own patterns: an edit to one does not reach the other", ok);
+
+    ok = bsong_drop(3) == 0;
+    bsong_switch(3);
+    ok &= !pool_used(5);
+    power_cycle();
+    bsong_switch(3);
+    ok &= !pool_used(5);
+    bsong_switch(0);
+    ok &= pool_used(5);
+    bsong_switch(4);
+    ok &= pool_used(5);
+    bad += check("(songs) a dropped song stays empty over a power cycle (its stale copies erased), the others intact", ok);
+
+    fresh();
+    bk_song = 0;
+    for (ok = 1, n = 0, i = 0; i < BK_SONGS * BK_CHUNKS * 2u && ok; i++) {   /* a chunk of each song in turn, until it says no */
+        bsong_switch(i % BK_SONGS);
+        if (pat_keep_rec(i / BK_SONGS % BK_CHUNKS * BK_PER, r1) != 0)
+            break;
+        if (pat_flush_one() != 0)
+            break;
+        n++;
+    }
+    ok = n == BK_NSECT - 2u && bk_sectors_used() == BK_NSECT - 2u;
+    bad += check("(songs) the sectors are shared by all songs: a new chunk is refused with two spare", ok);
+    e0 = erases_total();
+    (void)e0;
+    return bad;
+}
+
+
+/* (songs) through project.c: a SAVE to another slot copies the song with its own patterns; every slot loads its own,
+ * E..J (flash only) included, and they come back from flash after a power cycle; DELETE takes the song's bank with it */
+static int songs_flow(void)
+{
+    int bad = 0, ok;
+    static uint8_t ra[BK_REC], rb[BK_REC], got[BK_REC];
+    char nm[16];
+    uint32_t i;
+#if BOARD_SMK37
+    return 0;
+#endif
+    fresh();
+    rich(1, 3);
+    ok = bk_pack(ra, &trk[1]);
+    rich(2, 7);
+    ok &= bk_pack(rb, &trk[2]);
+    ok &= pat_keep_rec(5, ra) == 0 && pat_flush_one() == 0;
+    lists.ent[0][0][0] = 6u;                                  /* T1's A names pattern 5 (an entry stores id + 1) */
+    ok &= project_save_as(0, "AAA") == 0 && bk_song == 0u && proj_cur == 0u;
+    ok &= project_save_as(5, "FFF") == 0 && bk_song == 5u && proj_cur == 5u && project_used(5);
+    ok &= project_name(5, nm) && str_eq(nm, "FFF") && project_name(0, nm) && str_eq(nm, "AAA");
+    ok &= pool_used(5) && !pat_read(5, got) && !memcmp(got, ra, BK_REC);
+    ok &= pat_keep_rec(5, rb) == 0 && pat_flush_one() == 0 && project_save_as(5, "FFF") == 0;   /* edited in F only */
+    project_load(0);
+    ok &= bk_song == 0u && proj_cur == 0u && !pat_read(5, got) && !memcmp(got, ra, BK_REC);
+    project_load(5);
+    ok &= bk_song == 5u && proj_cur == 5u && !pat_read(5, got) && !memcmp(got, rb, BK_REC);
+    bad += check("(songs) SAVE to another slot: the song's own patterns; each slot loads its own (F is flash only)", ok);
+
+    memset(proj_slot, 0, sizeof proj_slot);                    /* a power cycle: the caches gone, flash read again */
+    memset(&proj_xslot, 0, sizeof proj_xslot);
+    memset(xs_state, 0, sizeof xs_state);
+    proj_xat = 0xFFu;
+    bank_boot();
+    for (i = 0; i < NPROJ; i++)
+        proj_fetch(i);
+    ok = project_used(0) && project_used(5) && !project_used(6) && project_name(5, nm) && str_eq(nm, "FFF");
+    bsong_switch(5);
+    ok &= !pat_read(5, got) && !memcmp(got, rb, BK_REC);
+    bsong_switch(0);
+    ok &= !pat_read(5, got) && !memcmp(got, ra, BK_REC);
+    project_load(5);
+    ok &= bk_song == 5u && lists.ent[0][0][0] == 6u;
+    bad += check("  .. and over a power cycle: the slots E..J read back (names, used), their banks and lists with them", ok);
+
+    bk_song = 0;
+    ok = project_erase(5) == 0 && !project_used(5) && project_used(0);
+    bsong_switch(5);
+    ok &= !pool_used(5);
+    bsong_switch(0);
+    ok &= pool_used(5);
+    bad += check("  DELETE a slot the music is not in: its bank goes with it (the other song's stays)", ok);
+    return bad;
+}
+
 int main(void)
 {
-    int bad = layout() + fidelity() + keep() + entries() + staged_all() + last_track() + torn() + wear_and_wrap() +
+    int bad = layout() + fidelity() + songs() + songs_flow() + keep() + entries() + staged_all() + last_track() + torn() + wear_and_wrap() +
               playing() + live() + scenes() + scenes_six() + song_test() + song_six() + song_rest() + song_once() +
               song_chain() + song_sound() + song_same() + song_next_edit() + migrate() + dx_kit_project();
     printf("%s\n", bad ? "BANK TEST FAILED" : "pattern bank tests passed");
