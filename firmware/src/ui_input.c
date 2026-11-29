@@ -1472,7 +1472,12 @@ static void song_knob(uint32_t slot, int32_t steps)
 {
     uint32_t k = song.sel % NTRK, e = sg.entry % NENT, v, n, own = lists.ent[k][e][0];
     if (slot == 0u) {
+        uint32_t was = sg.entry;
         sg.entry = (uint8_t)clamp((int32_t)sg.entry + steps, 0, NENT - 1);
+        if (sg.entry != was) {                            /* (songs UX) stopped: the track goes to the entry at once */
+            sg.pick = 0;
+            entry_follow(sg.entry);
+        }
     } else if (slot == 1u) {
         v = spick_pos(song_pick() ? song_pick() : own, own);
         for (; steps; steps += steps > 0 ? -1 : 1) {
@@ -2191,6 +2196,7 @@ static void ui_input(void)
     unit_g_poll();                                      /* ((Skiff U3, R8) the unit's CLOCK MIDI IN TUNE) */
     clock_wait_poll();                                  /* (PLAY on an external clock that sends nothing: say so) */
     bank_poll();                                        /* (Skiff) a pattern switched in live: what went out kept */
+    claim_poll();                                       /* (songs UX) steps typed into a track: its pattern number at once */
     song_poll();                                        /* (Skiff phase 5) SONG: each track's next entry staged */
 #if !FELUCCA_FM4 && FELUCCA_LEGACY
     for (k = 0; k < NTRK; k++)                          /* a DIGITAL sound any other way (the paths convert it */

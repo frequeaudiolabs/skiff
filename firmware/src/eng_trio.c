@@ -375,6 +375,6 @@ static const engine_t ENG_TRIO = {
     .npresets = NELEM(TRIO_PRESETS),
     .note_on = trio_note_on,
     .render = trio_render,
-    .knob = {P_E5, P_E6, P_E7, P_E1},
+    .knob = {P_E5, P_E6, P_ATK, P_REL},     /* (songs UX) CUTOFF RES ATTACK RELEASE, as ANALOG's */
     .keep = 0x33,                /* ((2.7, #118) the filter, the late sample, the drift: a retrigger lost them, a pop) */
 };

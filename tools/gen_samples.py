@@ -435,8 +435,9 @@ def main(out):
             else:
                 b.cc0_set(name, kind)
     if slice_on():                                  # SLICE's loops: only when that engine is built
-        b.brk = b.slice_loop("break")               # last: the sets' offsets stay as they were
-        b.fnk = b.slice_loop("funk")
+        if os.environ.get("SKIFF_KEEP_BREAKS") == "1":     # (songs) the two drum loops are ~42 KB of flash: left out, the room
+            b.brk = b.slice_loop("break")               # is the track EQ's (SLC_BREAK_INIT / SLC_FUNK_INIT {0}: none).
+            b.fnk = b.slice_loop("funk")                # SKIFF_KEEP_BREAKS=1 puts them back. Last: the sets' offsets stay
         b.slice_piano()                             # (no data of its own: the PIANO set's)
     text = b.header()
     Path(out).write_text(text)

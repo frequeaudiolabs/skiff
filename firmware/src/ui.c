@@ -62,6 +62,8 @@ static uint32_t pool_alloc_after(uint32_t orig);   /* ((2.0, #34) a copy's numbe
 static uint32_t bank_cur(uint32_t k);
 static uint32_t bank_gen(void);
 static void entry_ui(uint32_t e);
+static void entry_follow(uint32_t e);              /* (songs UX) bank.c: the ENTRY knob's cursor, the track goes there (stopped) */
+static void claim_poll(void);                      /* (songs UX) bank.c: steps on no pattern get their number at once */
 static uint32_t pool_len(uint32_t id);         /* (Skiff phase 5) SAVE > PATTERNS, the pool view (bank.c) */
 static uint32_t pool_refs(uint32_t id);
 static void pool_clear(uint32_t id);
@@ -659,6 +661,8 @@ static int page_visible(uint32_t i)
     uint32_t id = PAGES[i].id[0];
     if (sh)
         return TSEL->eng_req % NENGINES == sh->eng;
+    if (PAGES[i].graph == GR_ARP || PAGES[i].graph == GR_ARP2)   /* (songs UX) the ARP button opens the SONG page: the */
+        return 0;                                                 /* arpeggiator's pages are not offered */
     if (PAGES[i].graph == GR_LANES)
         return TSEL->eng_req % NENGINES == ENGI_DRUM;
     if (PAGES[i].graph == GR_LMIX)                      /* ((2.0, #36) a kit's: DRUM, DRUM-X) */

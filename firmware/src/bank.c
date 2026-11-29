@@ -1080,12 +1080,20 @@ static void esnd_go(uint32_t k, uint32_t e)
 /* track k on its entry e now (stopped): what the track had kept, then the entry's pattern ((#28) a REST: no steps, no
  * automation, on no pattern, its LEN DIV as they were: a song's rest, stage_entry), ((2.0, #30) its sound first). 0, 1
  * an empty entry, 2 without its automation, 4 PATTERNS FULL (nowhere to keep what the track had) */
+static int ent_goto(uint32_t k, uint32_t e);
 static int ent_go(uint32_t k, uint32_t e)
 {
-    uint32_t id = ent_pat(k, e);
     k %= NTRK;
     if (!ent_on(k, e))
         return 1;
+    return ent_goto(k, e);
+}
+/* (songs UX) track k onto entry e whether it holds something or not: an empty one is a blank track (the steps and the
+ * automation cleared, on no pattern: the first input takes the first free number, claim_poll) */
+static int ent_goto(uint32_t k, uint32_t e)
+{
+    uint32_t id = ent_pat(k, e);
+    k %= NTRK;
     if (trk_keep(k))
         return 4;
     lists.cur[k] = (uint8_t)(e % NENT);
@@ -1758,6 +1766,37 @@ static int entry_go(uint32_t k, uint32_t e)
     return rc;
 }
 static void entry_ui(uint32_t e) { (void)entry_go(song.sel % NTRK, e); }
+/* (songs UX) the SONG page's ENTRY knob put the cursor on entry e. Stopped: the selected track goes there at once, its
+ * pattern into the track, an empty entry a blank track (what it had is kept first). Playing: nothing (OCT+ stages it) */
+static void entry_follow(uint32_t e)
+{
+    uint32_t k = song.sel % NTRK;
+    char b[8] = {'T', (char)('1' + k), ' ', (char)('A' + e % NENT), 0};
+    int rc;
+    if (song.playing || !BK_ON)
+        return;
+    if (ent_on(k, e)) {
+        (void)entry_go(k, e);
+        return;
+    }
+    if (lists.cur[k] % NENT == e % NENT && !trk_pid[k] && seq_is_empty(&trk[k]))
+        return;                                    /* (already on this blank entry) */
+    rc = ent_goto(k, e);
+    if (rc == 4)
+        ui_way("PATTERNS FULL", WAY_PATTERNS);
+    else
+        ui_say(b, " EMPTY");
+}
+/* (songs UX) a track with steps on no pattern gets its number at once: the first free id, named by the entry the track
+ * is on (trk_keep), so HOME shows its P no. as soon as there is anything in it. One track a call; a refusal (the
+ * pool full, no waiting slot while it plays) is tried again, the autosave's round says it */
+static void claim_poll(void)
+{
+    static uint8_t next;
+    uint32_t k = next++ % NTRK;
+    if (BK_ON && !trk_pid[k] && (!seq_is_empty(&trk[k]) || motion_count(&trk[k])))
+        (void)trk_keep(k);
+}
 /* (phase 5) SAVE > PATTERNS, the pool view: how many use pattern id: the entries naming it (the lists, the saved
  * projects), and a track on it that no entry of its names (0: it can be cleared) */
 static uint32_t pool_refs(uint32_t id)

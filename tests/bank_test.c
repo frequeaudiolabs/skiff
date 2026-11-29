@@ -1772,9 +1772,52 @@ static int songs_flow(void)
     return bad;
 }
 
+
+/* (songs UX) a track's steps get a pattern number as soon as there are some (the first free one, the entry the track is on
+ * names it); the ENTRY knob onto an empty entry (stopped) blanks the track, what it had kept; the next steps take the next
+ * free number; back on the first entry its steps are as they were */
+static int songs_ux(void)
+{
+    int bad = 0, ok;
+    static uint8_t ra[BK_REC], got[BK_REC];
+    uint32_t i;
+    fresh();
+    song.sel = 0;
+    song.playing = 0;
+    ok = seq_is_empty(&trk[0]) && trk_pid[0] == 0u;
+    for (i = 0; i < NTRK; i++)
+        claim_poll();
+    ok &= trk_pid[0] == 0u && lists.ent[0][0][0] == 0u;                /* (nothing typed: no number) */
+    rich(0, 3);
+    ok &= bk_pack(ra, &trk[0]);
+    for (i = 0; i < NTRK; i++)
+        claim_poll();
+    ok &= trk_pid[0] == 1u && lists.ent[0][0][0] == 1u && lists.cur[0] == 0u;
+    bad += check("(songs UX) typed steps take the first free pattern number at once, entry A names it", ok);
+
+    entry_follow(5);                                                   /* the cursor onto an empty entry E */
+    ok = lists.cur[0] == 5u && trk_pid[0] == 0u && seq_is_empty(&trk[0]) && pool_used(0) && lists.ent[0][5][0] == 0u;
+    bad += check("(songs UX) the ENTRY knob onto an empty entry: the track blank, its pattern kept", ok);
+
+    rich(0, 9);
+    for (i = 0; i < NTRK; i++)
+        claim_poll();
+    ok = trk_pid[0] == 2u && lists.ent[0][5][0] == 2u && lists.cur[0] == 5u && pool_used(1);
+    bad += check("(songs UX) typed again: the next free number, the empty entry it is on names it", ok);
+
+    entry_follow(0);
+    ok = trk_pid[0] == 1u && lists.cur[0] == 0u && bk_pack(got, &trk[0]) && !memcmp(got, ra, BK_REC);
+    song.playing = 1;
+    entry_follow(5);                                                   /* playing: the cursor only */
+    ok &= lists.cur[0] == 0u && trk_pid[0] == 1u;
+    song.playing = 0;
+    bad += check("(songs UX) back on entry A: its steps as they were; playing, the knob changes nothing", ok);
+    return bad;
+}
+
 int main(void)
 {
-    int bad = layout() + fidelity() + songs() + songs_flow() + keep() + entries() + staged_all() + last_track() + torn() + wear_and_wrap() +
+    int bad = layout() + fidelity() + songs() + songs_flow() + songs_ux() + keep() + entries() + staged_all() + last_track() + torn() + wear_and_wrap() +
               playing() + live() + scenes() + scenes_six() + song_test() + song_six() + song_rest() + song_once() +
               song_chain() + song_sound() + song_same() + song_next_edit() + migrate() + dx_kit_project();
     printf("%s\n", bad ? "BANK TEST FAILED" : "pattern bank tests passed");

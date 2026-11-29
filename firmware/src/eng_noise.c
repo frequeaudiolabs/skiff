@@ -288,7 +288,7 @@ static const engine_t ENG_NOISE = {
     .npresets = NELEM(NOISE_PRESETS),
     .note_on = noise_note_on,
     .render = noise_render,
-    .knob = {P_E2, P_E3, P_E1, P_REL},
+    .knob = {P_E2, P_E3, P_ATK, P_REL},     /* (songs UX) CUTOFF RES ATTACK RELEASE, as ANALOG's */
     .keep = 0xF3,                /* the filter, the colour poles */
     .desc = noise_desc,
 };

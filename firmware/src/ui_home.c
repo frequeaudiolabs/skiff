@@ -27,6 +27,20 @@ static uint32_t hl_bar(const track_t *t, uint32_t *n)
     return first;
 }
 
+/* (songs UX) track k's pattern number as the SONG page writes it: "P12", none yet "P--" */
+static void home_pat(uint32_t k, char *b)
+{
+    uint32_t id = trk_pat(k);
+    b[0] = 'P';
+    if (id == PAT_NONE) {
+        b[1] = b[2] = '-';
+    } else {
+        b[1] = (char)('0' + (id + 1u) / 10u % 10u);
+        b[2] = (char)('0' + (id + 1u) % 10u);
+    }
+    b[3] = 0;
+}
+
 /* what the overview shows: a change of it redraws the panel (draw_graph's signature) */
 static uint32_t home_sig(void)
 {
@@ -37,10 +51,8 @@ static uint32_t home_sig(void)
         uint32_t first = hl_bar(t, &n);
         h = (h ^ (first + 977u * n + 7u * (uint32_t)t->p[P_MUTE] + 31u * t->eng_req + 257u * t->preset + 65537u * t->user +
                   (uint32_t)midi_mark(k) * 0x40000000u)) * 16777619u;
-        if (song.playing)
-            h = (h ^ (t->seq_idx + 1u)) * 16777619u;
-        for (i = 0; i < n; i++)
-            h = (h ^ (s[first + i].n | (uint32_t)s[first + i].hit << 8 | (uint32_t)s[first + i].time << 16)) * 16777619u;
+        h = (h ^ (uint32_t)(trk_pid[k] + 1u) * 40503u) * 16777619u;   /* (songs UX) the steps are not shown: the number is */
+        (void)s; (void)n; (void)i;
     }
     return h;
 }
@@ -104,64 +116,15 @@ static void graph_tracks(void)
             cv_free_text(HL_NAME_X, y + CAP_IN(S, HL_C_H), &AF_S, name[0] ? name : "--", muted ? T_DIM : T_TEXT, lane,
                          HL_STEP_X - 4 - HL_NAME_X);
         }
-        for (i = 0; i < n; i++) {                     /* (past the track's length: nothing) */
-            const step_t *st = &s[first + i];
-            int32_t x = hl_cell_x(i), cy = y + (h - ch) / 2;
-            if (ux.quark) {                           /* (Skiff Q3) QUARK: a note a bunch of particles in the pipe (played
-                                                       * this bar: spent, a ring), a tie its trail, nothing a dot */
-                int32_t bx = x + HL_CELL_W / 2, by = y + h / 2;
-                int past = song.playing && t->seq_idx / 16u * 16u == first && i < play;
-                if (step_on(st) || st->hit) {
-                    if (past)
-                        qk_ellipse(bx, by, 2, 2, 0, ux_mix(col, T_BG, 45), 8);
-                    else {
-                        qk_disc(bx, by, big ? 3 : 2, col);
-                        cv_rect(bx - 1, by - 1, 1, 1, ux_mix(col, T_TEXT, 60));
-                    }
-                } else if (step_tie(st))
-                    cv_rect(x - 1, by, HL_CELL_W + 2, 1, ux_mix(col, T_BG, 40));
-                else
-                    cv_rect(bx, by, 1, 1, T_DIM);
-            } else if (ux.crypt) {                    /* (Skiff) CRYPT: the steps in ASCII, # a note, - a tie, . nothing */
-                int32_t base = cy + ch / 2 + 4;       /* (S's capitals centred on the cell) */
-                if (step_on(st) || st->hit)
-                    cr_ch(x, base, &AF_S, '#', on);
-                else if (step_tie(st))
-                    cr_ch(x + 1, base, &AF_S, '-', on);
-                else
-                    cr_ch(x + 2, base, &AF_S, '.', sel ? off : T_DIM);
-            } else if (ux.neon && !sel && (step_on(st) || st->hit)) {   /* (Skiff N3) NEON: a lit */
-                cv_rect(x - 1, cy - 1, HL_CELL_W + 2, ch + 2, ux_mix(on, lane, 65));      /* tube: its glow, its hot top */
-                cv_rect(x, cy, HL_CELL_W, ch, on);
-                cv_rect(x + 1, cy + 1, HL_CELL_W - 2, 1, ux_mix(on, T_TEXT, 60));
-            } else if (ux.neon && !sel && !step_tie(st)) {
-                cv_rect(x + HL_CELL_W / 2 - 1, cy + ch / 2, 2, 1, off);   /* (nothing: a dim dash) */
-            } else if (step_on(st) || st->hit) {
-                cv_rect(x, cy, HL_CELL_W, ch, on);
-            } else {
-                cv_rect(x, cy, HL_CELL_W, ch, off);
-                if (step_tie(st))               /* a tie: the note held on, half the cell */
-                    cv_rect(x, cy + ch / 4, HL_CELL_W, ch / 2, on);
-            }
-            if (song.playing && i == play && t->seq_idx / 16u * 16u == first) {   /* the step playing: a line before it */
-                if (ux.neon)                          /* ((Skiff N3) NEON: a laser, its glow) */
-                    cv_rect(x - 3, y + 2, 3, h - 4, ux_mix(T_ACCENT, lane, 60));
-                if (ux.quark) {                       /* ((Skiff Q3) QUARK: the beam line, dotted gold; on the selected
-                                                       * lane a collision) */
-                    int32_t yy;
-                    for (yy = y; yy < y + h; yy += 2)
-                        cv_rect(x - 2, yy, 1, 1, T_ACCENT);
-                    if (sel && !ui_ph_line) {     /* ((Skiff #27) MENU > PLAYHEAD LINE: no collision) */
-                        qx = x - 2;
-                        qy = y + h / 2;
-                    }
-                } else
-                cv_rect(x - 2, y + 2, 1, h - 4, ux.neon ? T_ACCENT : sel ? T_INK : ux.crypt ? CR_GOLD : T_TEXT);
-                if (sel && !ui_ph_line) {         /* ((Skiff #27) PLAYHEAD LINE: no torch, no car) */
-                    tx = x - 7;
-                    ty = y + (h - 24) / 2;
-                }
-            }
+        {   /* (songs UX) no steps here (the SEQ pages show them): the pattern the track's steps are on, as the SONG
+             * page numbers it ("P12"; "P--" none yet). Shown only: the SONG page changes it */
+            char pn[4];
+            home_pat(k, pn);
+            if (big)
+                cv_text_on(HL_STEP_X, y + CAP_IN(V, HL_H), &AF_V, pn, muted && !sel ? T_DIM : ib ? T_INK : T_TEXT, lane);
+            else
+                cv_text_on(HL_STEP_X, y + CAP_IN(M, HL_C_H), &AF_M, pn, muted ? T_DIM : T_TEXT, lane);
+            (void)first; (void)n; (void)s; (void)play; (void)ch; (void)on; (void)off; (void)i;
         }
         y += h + 3;
     }
