@@ -1767,18 +1767,21 @@ static int entry_go(uint32_t k, uint32_t e)
 }
 static void entry_ui(uint32_t e) { (void)entry_go(song.sel % NTRK, e); }
 /* (songs UX) the SONG page's ENTRY knob put the cursor on entry e. Stopped: the selected track goes there at once, its
- * pattern into the track, an empty entry a blank track (what it had is kept first). Playing: nothing (OCT+ stages it) */
+ * pattern into the track, an empty entry a blank track (what it had is kept first). Playing: an entry with a pattern is
+ * staged, the track goes there at the end of the pattern it plays (LAUNCH, LOOP END as it comes); an empty one: the cursor */
 static void entry_follow(uint32_t e)
 {
     uint32_t k = song.sel % NTRK;
     char b[8] = {'T', (char)('1' + k), ' ', (char)('A' + e % NENT), 0};
     int rc;
-    if (song.playing || !BK_ON)
+    if (!BK_ON)
         return;
-    if (ent_on(k, e)) {
-        (void)entry_go(k, e);
-        return;
+    if (ent_on(k, e)) {                            /* stopped: now. Playing: staged for the launch point (the loop's end */
+        (void)entry_go(k, e);                      /* by default, LAUNCH): the track plays on, and goes there when the */
+        return;                                    /* pattern it plays has come to its end */
     }
+    if (song.playing)
+        return;                                    /* (an empty entry while playing: the cursor only) */
     if (lists.cur[k] % NENT == e % NENT && !trk_pid[k] && seq_is_empty(&trk[k]))
         return;                                    /* (already on this blank entry) */
     rc = ent_goto(k, e);

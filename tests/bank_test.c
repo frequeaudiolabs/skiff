@@ -1808,10 +1808,14 @@ static int songs_ux(void)
     entry_follow(0);
     ok = trk_pid[0] == 1u && lists.cur[0] == 0u && bk_pack(got, &trk[0]) && !memcmp(got, ra, BK_REC);
     song.playing = 1;
-    entry_follow(5);                                                   /* playing: the cursor only */
-    ok &= lists.cur[0] == 0u && trk_pid[0] == 1u;
+    entry_follow(5);                                                   /* playing, an entry with a pattern: staged */
+    ok &= lists.cur[0] == 0u && trk_pid[0] == 1u && launch_q[0].armed == 1u && launch_q[0].slot == 5u &&
+          launch_q[0].mode == LAUNCH_LOOP;                             /* (the loop's end: not now) */
+    launch_q[0].armed = 0;
+    entry_follow(9);                                                   /* an empty entry while playing: the cursor only */
+    ok &= lists.cur[0] == 0u && trk_pid[0] == 1u && launch_q[0].armed == 0u;
     song.playing = 0;
-    bad += check("(songs UX) back on entry A: its steps as they were; playing, the knob changes nothing", ok);
+    bad += check("(songs UX) back on entry A; playing: a pattern's entry is staged for the loop's end, an empty one nothing", ok);
     return bad;
 }
 
