@@ -143,7 +143,7 @@ static __attribute__((noinline)) void eq_track(track_t *t, int32_t *b, uint32_t 
         }
     }
     for (i = 0; i < n; i++) {
-        int32_t x = b[i], in = clamp(x, -262143, 262143) >> 1, y = 0, v1;
+        int32_t x = b[i], in = clamp(x, -262143, 262143) >> 1, y = 0;
         if (eq_on) {
             int32_t v1h, v1m, lo, hi, bp;
             lo = eq_lp1(m_lo, in, s->lo);                          /* below the corner 1.0, above 0 */
