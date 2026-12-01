@@ -43,6 +43,16 @@ static void part_setup(track_t *t, uint32_t k)
         t->p[P_DKSRC] = 1;                          /* DUCK under T1's hits: duck[2] */
         t->p[P_DKAMT] = 100;
     }
+    if (k == 4u) {                                  /* (songs EQ) T5: its EQ, and its SPACE under T6's sound (eq.c: the */
+        t->p[P_EQLO] = 8;                           /* peaks cross from track to track a block late, whatever the core) */
+        t->p[P_EQMID] = -6;
+        t->p[P_EQHI] = 5;
+        t->p[P_EQFRQ] = 70;
+        t->p[P_SPSRC] = 6;
+        t->p[P_SPAMT] = 127;
+        t->p[P_SPREL] = 60;
+        t->p[P_SPSENS] = 90;
+    }
     if (k == 3u) {
         t->p[P_LWAVE] = 4;                          /* S&H (T4: its own generator) into the matrix */
         t->p[P_LRATE] = 100;

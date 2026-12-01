@@ -201,6 +201,14 @@ static const param_desc_t TP[P_COUNT] = {
     [P_FNOTE] = PE("NOTE", N_FNOTE, 0),
     [P_STRUM] = {"STRUM", 0, 0, 100, 0, F_INT, U_MS},   /* (2.5, the user's 7B) ms, 0 OFF: the chord at once */
     [P_SDIR] = PE("DIR", N_SDIR, 0),
+    [P_EQLO] = PD("LOW", F_GAIN, -12, 12, 0),            /* (songs EQ, eq.c) */
+    [P_EQMID] = PD("MID", F_GAIN, -12, 12, 0),
+    [P_EQHI] = PD("HIGH", F_GAIN, -12, 12, 0),
+    [P_EQFRQ] = PD("FREQ", F_CUTOFF, 0, 127, 64),        /* MID's centre (709 Hz) */
+    [P_SPSRC] = PE("BY", N_DKSRC, 0),                    /* SPACE: under that track's sound (as DUCK's BY) */
+    [P_SPAMT] = PD("AMOUNT", F_PCT, 0, 127, 80),
+    [P_SPREL] = PD("RELEASE", F_TIME, 0, 127, 73),       /* the bands come back in this long */
+    [P_SPSENS] = PD("SENS", F_PCT, 0, 127, 64),          /* how little of the other sound it takes to act */
 };
 
 static const param_desc_t GP[G_COUNT] = {
@@ -318,6 +326,7 @@ static int param_kept(uint32_t i)
     return i == P_LEVEL || i == P_PAN || i == P_MUTE || (i >= P_AMODE && i <= P_SGATE) ||
            (i >= P_SLCR && i <= P_SLDEPTH) || i == P_CHRD || i == P_VOIC || i == P_DIR ||   /* ((Skiff) DIR: the pattern's; */
            (i >= P_DKSRC && i <= P_DKREL) ||         /* the ducking: the mix's; */
+           (i >= P_EQLO && i <= P_SPSENS) ||         /* (songs EQ) the EQ and SPACE: the mix's; */
            (i >= P_FOLLOW && i <= P_SDIR);           /* (2.1) the chord follow, (2.5) STRUM and DIR: SCL's) */
 }
 
@@ -439,6 +448,16 @@ static void param_format(const param_desc_t *d, int32_t v, char *val, const char
             *unit = "dB";
         }
         break;
+    case F_GAIN:                                    /* (songs EQ) "+3" dB, "0", "-5" */
+        fmt_int(val, v);
+        if (v > 0) {
+            char t[8];
+            fmt_int(t, v);
+            val[0] = '+';
+            str_cpy(val + 1, t, 6);
+        }
+        *unit = "dB";
+        break;
     case F_SEMI:
         fmt_int(val, v);
         if (v > 0) {
@@ -555,6 +574,8 @@ static const page_t PAGES[] = {
                                                                           * (2.5) PRESETS: its MIX (INSERT 2 before) */
     {"SLICER", FAM_FX, SC_TRACK, GR_SLCR, {P_SLCR, P_SLPAT, P_SLRATE, P_SLDEPTH}},
     {"DUCK", FAM_FX, SC_TRACK, GR_DUCK, {P_DKSRC, P_DKAMT, P_DKREL, 0xFF}},   /* (Skiff) ducking (duck.c) */
+    {"EQ", FAM_FX, SC_TRACK, GR_NONE, {P_EQLO, P_EQMID, P_EQHI, P_EQFRQ}},      /* (songs EQ) eq.c */
+    {"SPACE", FAM_FX, SC_TRACK, GR_NONE, {P_SPSRC, P_SPAMT, P_SPREL, P_SPSENS}},
     {"SCALE", FAM_SCL, SC_TRACK, GR_SCALE, {P_ROOT, P_SCALE, P_QUANT, P_TRANS}},   /* ((#8) was SCL) */
     {"CHORD", FAM_SCL, SC_TRACK, GR_CHORD, {P_CHRD, P_VOIC, P_STRUM, P_SDIR}},   /* SEL again: the chord keys (chord.c);
                                                                           * (2.5) STRUM, its DIR (voice.c) */

@@ -75,7 +75,8 @@ _Static_assert(NTRK <= 8 && NPART < VOICES_1CORE && VOICES_2CORE <= NVOICE * NPA
 enum {
     F_INT, F_PCT, F_BIPCT, F_TIME, F_LFOHZ, F_CUTOFF, F_DB, F_SEMI, F_ENUM, F_BPM, F_NOTE,
     F_ONOFF, F_OCT, F_STEPS, F_ST16,  /* (Skiff U1) F_ST16: 0..127, 64 = 0, 3/16 semitone a step (DRUM's TUNE) */
-    F_SHAPE                           /* (2.5) the FILTR insert's SHAPE: LP (0) .. BP (64) .. HP (127), "30 BP" between */
+    F_SHAPE,                          /* (2.5) the FILTR insert's SHAPE: LP (0) .. BP (64) .. HP (127), "30 BP" between */
+    F_GAIN                            /* (songs EQ) -12 .. +12 dB, "+3 dB" */
 };
 
 /* (Skiff 2.0) 16 bytes, its fields in this order (the initializers' too): a unit is one of the few a descriptor names
@@ -132,6 +133,10 @@ enum {                          /* per-track parameters */
                                                 * by which of their notes; stored ids 143..145 */
     P_STRUM, P_SDIR,                           /* (2.5, the user's 7B) SCL > CHORD's STRUM (ms) and DIR (DOWN UP ALT,
                                                 * voice.c strum_*); stored ids 146, 147 */
+    P_EQLO, P_EQMID, P_EQHI, P_EQFRQ,          /* (songs EQ, eq.c) the track EQ: LOW and HIGH shelves, a MID bell at FRQ (an F_CUTOFF
+                                                * value); stored ids 148..151 */
+    P_SPSRC, P_SPAMT, P_SPREL, P_SPSENS,       /* (songs EQ, eq.c) SPACE: under that track's sound, the bands it fills taken out of
+                                                * this one (BY as DUCK's, AMOUNT, RELEASE, SENS); stored ids 152..155 */
     P_E0, P_E1, P_E2, P_E3, P_E4, P_E5, P_E6, P_E7,
     P_COUNT
 };

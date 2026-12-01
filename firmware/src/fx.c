@@ -1178,6 +1178,7 @@ static inline int32_t lvl_mul(int32_t x, int32_t lvl)
 {
     return clamp(((x >> 2) * lvl + (((x & 3) * lvl) >> 2) + 512) >> 10, -524287, 524287);
 }
+#include "eq.c"                                      /* (songs EQ) the track EQ and SPACE (mix_part, mix_block) */
 /* (2.5) the delay's send *dl (Q15) of a track at PAN gains gl, gr (Q12, as its dry's): in a stereo MODE (G_DMODE) the
  * left part stays in *dl and the right one is returned (a centred track sends whole to both); MONO: *dl as it is and 0,
  * nothing right (2.2's sums, bit for bit) */
@@ -1382,11 +1383,13 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
         track_dist(t, b, n);
         if (t->p[P_ITYPE] | t->ins_run)
             AUDIO_FAR(track_insert)(t, b, 0, 0, n);     /* ((1.3) the INSERT: off, nothing) */
+        eq_track(t, b, n);                              /* (songs EQ) eq.c: the track's EQ, SPACE under another track */
         slicer_track(t, b, n);                          /* slicer.c: before the level, pan and sends */
         if (((pf.mute >> (t - trk)) & 1u) || t->p[P_MUTE] || pf.mg[t - trk] != 32768)   /* perform.c (RAM): a black */
             AUDIO_FAR(perf_mute)((uint32_t)(t - trk), b, n);   /* key held, (2.0) a MUTE, the ramp back */
         if ((duck_on >> (t - trk)) & 1u)
             duck_apply((uint32_t)(t - trk), b, n);      /* (Skiff) duck.c: under its source's hits */
+        space_tap((uint32_t)(t - trk), b, lvl, n);      /* (songs EQ) what it adds to the mix, for a SPACE under it */
         for (i = 0; i < n; i++) {
             int32_t x = lvl_mul(b[i], lvl), a = x < 0 ? -x : x;   /* ((2.5, #110) rounded, no bits lost) */
             int32_t xs = clamp(x, -xmax, xmax);         /* sends: mulq15 would overflow */
@@ -1504,6 +1507,7 @@ static void mix_block(int32_t *out, uint32_t n)
         throw_on(n);                                    /* (Skiff) the throws on for the block, its events too */
     events_block(n);
     duck_block(n);                                      /* (Skiff) the ducking's gains (duck.c) */
+    space_block();                                      /* (songs EQ) eq.c: whose SPACE listens to whom, the peaks passed on */
     perf = AUDIO_FAR(perf_begin)(n);                    /* the FX hold layer at work (perform.c; its code in RAM) */
 #if FELUCCA_CPU2
     {
