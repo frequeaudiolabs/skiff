@@ -18,6 +18,7 @@ static void *eng_part(const track_t *t);
 #include "eng_drum.c"           /* DRUM: the 8-lane kit (drum_voice.c) */
 #include "eng_drumx.c"          /* (Skiff) DRUM-X: JIANT FM's drum engine (drumx_voice.c, GPL-3.0-only) */
 #include "eng_noise.c"
+#include "eng_pro5.c"           /* (Skiff) PRO5: the five-voice analog synth of Melodee, on three voices */
 #include "eng_fm6.c"            /* FM6: 6-operator FM, msfa ported (fm6_core.c, Apache-2.0) */
 #include "fm4_convert.c"        /* DIGITAL's tables, and its sounds -> FM6 */
 #if FELUCCA_FM4
@@ -38,6 +39,7 @@ typedef union {
     drum_lane_t drum[DV_NLANE];
     drumx_lane_t drumx[DV_NLANE];
     fm6_note_t fm6[FM6_POLY];
+    p5_part_t pro5;
     drw_vc_t wheel[NVOICE];
 #if FELUCCA_SLICE
     int16_t slice[SLC_NV][SLC_RB];   /* SLICE's reverse windows */
@@ -50,6 +52,7 @@ typedef union {
     drum_lane_t drum[DV_NLANE];
     drumx_lane_t drumx[DV_NLANE];
     fm6_note_t fm6[FM6_POLY];
+    p5_part_t pro5;
     drw_vc_t wheel[NVOICE];
 #if FELUCCA_SLICE
     int16_t slice[SLC_NV][SLC_RB];
@@ -95,6 +98,7 @@ static const engine_t *const ENGINES[NENGINES] = {
     &ENG_FM4_GONE,               /* 13: reserved (FELUCCA_SLICE=0 builds without SLICE: never offered, eng_ok) */
 #endif
     &ENG_DRUMX,                  /* 14 (ENGI_DRUMX, Skiff) */
+    &ENG_PRO5,                   /* 15 (ENGI_PRO5, Skiff) */
 };
 
 /* a track's engine number as an index (the audio paths: a compare, cheaper than % NENGINES; a bad number: 0) */
@@ -137,6 +141,7 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #endif
     10,                          /* DRUM */
     14,                          /* DRUM-X */
+    15,                          /* PRO5 */
 };
 
 /* the engines one can pick (engine 1 only with FELUCCA_FM4), in ENGINE_ORDER: eng_ok(e), the n-th of them

@@ -90,7 +90,7 @@ static const char *const N_ENGNAME[] = {"ANALOG", FELUCCA_FM4 ? "DIGITAL" : "-",
 #else
                                              "-",
 #endif
-                                             "DRUM-X",
+                                             "DRUM-X", "PRO5",
 };
 
 #define PD(l, f, mn, mx, df) {l, 0, mn, mx, df, f, 0}

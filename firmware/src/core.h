@@ -63,7 +63,8 @@ _Static_assert(NTRK <= 8 && NPART < VOICES_1CORE && VOICES_2CORE <= NVOICE * NPA
                                   * sounds (fm4_convert.c), settings PER1..PER3, 1.0's FM6 bank. Only the converter
                                   * (web/conv) and its tests build them; 2.0 keeps such a record's bytes (OLD FORMAT) */
 #endif
-#define NENGINES 15u             /* (Skiff) DRUM-X (14) after SLICE (13): the other engines keep their numbers */
+#define NENGINES 16u             /* (Skiff) PRO5 (15) after DRUM-X (14) after SLICE (13): the other engines keep their numbers */
+#define ENGI_PRO5 15u
 #define ENGI_DIGITAL 1u          /* reserved without FELUCCA_FM4: never selectable (eng_ok), its sounds load as FM6 */
 #define ENGI_SLICE 13u           /* reserved without FELUCCA_SLICE, as DIGITAL is without FELUCCA_FM4 */
 #define NENG_SHOWN (NENGINES - !FELUCCA_FM4 - !FELUCCA_SLICE)   /* the engines one can pick: PRESETS, the EDIT layer,
@@ -369,6 +370,9 @@ typedef struct {                 /* an engine (engines.c ENGINES[]; the eng_*.c 
      * done() says so (once per control tick, before the render), not at the end of the ADSR's release */
     uint8_t ownenv;
     int (*done)(struct track *t, voice_t *v);
+    /* optional (Skiff, PRO5): once per block and part after its voices, on the part's sum (nr voices rendered): the
+     * output's coupling capacitor */
+    void (*post)(struct track *t, int32_t *out, uint32_t n, uint32_t nr);
 } engine_t;
 
 /* ------------------------------------------------- tracks, the song --- */

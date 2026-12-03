@@ -219,7 +219,10 @@ def write_smk_ldr(ota):
 # ---- app
 
 def build_app():
-    flags = [*CFLAGS, *BOARD_DEFS[BOARD], "-Ifirmware/hal", "-Ifirmware/src", "-Ibuild/gen"]
+    # (Skiff, PRO5) the FPU, as fm1-dock / Melodee build their firmware: fp32 in the general registers, no fused
+    # multiply-add on the device. Only eng_pro5.c uses floats (-Wdouble-promotion: no double, which the FPU lacks)
+    flags = [*CFLAGS, *BOARD_DEFS[BOARD], "-Ifirmware/hal", "-Ifirmware/src", "-Ibuild/gen",
+             "-mcpu=r3", "-mfprev1", "-ffp-contract=off", "-Werror=double-promotion"]
     for flag in ("FELUCCA_FLASH", "FELUCCA_OTA", "FELUCCA_OTA_DRYRUN", "FELUCCA_OTA_RAMONLY", "FELUCCA_CDC",
                  "FELUCCA_UART", "FELUCCA_UAC", "FELUCCA_UAC_TONE", "FELUCCA_UAC_48K", "FELUCCA_ICONS", "FELUCCA_SLICE", "FELUCCA_FM4",
                  "FELUCCA_CDC_DEFAULT", "FELUCCA_CPU2", "FELUCCA_CAST"):
