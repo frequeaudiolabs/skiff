@@ -8,7 +8,10 @@
 Every file in SYXDIR (default pro5_syx/ beside tools/) is read in name order; a file may hold one dump or a whole
 bank (frames F0 .. F7 back to back). A frame is Sequential's wire format (src/pro5_patch.c p5_patch_decode: ID 0x32,
 133 raw bytes, or ID 0x31, 128; command 2 a program with group and program, 3 the edit buffer). The sound's name
-is raw bytes 65..84. At most PRO5_MAX sounds are kept (default 40: one bank of the instrument; the environment
+is raw bytes 65..84. pro5_syx/groups.txt (optional) picks what is kept: "groups: 9" keeps the program dumps whose
+group byte is 9 (Sequential's FACTORY file has 5..9, its USER file 0..4; the instrument's own 1978 sounds are the
+FACTORY file's 9), "max: 80" is PRO5_MAX; a sound that repeats another byte for byte is left out (the USER file
+and the FACTORY file hold the same sounds). At most PRO5_MAX sounds are kept (default 40: one bank of the instrument; the environment
 variable PRO5_MAX raises it, 240 at most: the image has to hold them, about 190 bytes each). No such files: no sounds,
 the header says so and PRO5 has its nine own. Names: upper case, 12 letters at most, unique (a repeat gets a number).
 The frames that do not decode are skipped and listed."""
@@ -75,14 +78,34 @@ def main():
     out = Path(sys.argv[1])
     src = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).resolve().parent.parent / "pro5_syx"
     cap = min(240, max(0, int(os.environ.get("PRO5_MAX", "40"))))
+    groups, cfg = None, src / "groups.txt"
+    if cfg.is_file():
+        for ln in cfg.read_text(errors="replace").splitlines():
+            key, _, val = ln.split("#")[0].partition(":")
+            key = key.strip().lower()
+            if key == "groups":
+                groups = {int(x) for x in val.replace(",", " ").split() if x.strip().isdigit()}
+            elif key == "max" and val.strip().isdigit() and "PRO5_MAX" not in os.environ:
+                cap = min(240, int(val))
     patches, skipped, files = [], 0, sorted(src.glob("*.syx")) + sorted(src.glob("*.SYX")) if src.is_dir() else []
+    dup = left_out = 0
+    old = []
     for fn in files:
-        for fr in frames(fn.read_bytes()):
+        data, got = fn.read_bytes(), 0
+        for fr in frames(data):
             raw = decode(fr)
             if raw is None:
                 skipped += 1
+            elif groups is not None and not (fr[3] == 2 and fr[4] in groups):
+                left_out += 1                           # (a dump of another group, or an edit buffer)
+            elif raw in patches:
+                dup += 1
             else:
                 patches.append(raw)
+                got += 1
+        if not got and data.count(b"\xf0\x01\x01"):      # the 1978-84 instrument's own dump (ID 01 01, nibbles)
+            old.append("%s (%d programs)" % (fn.name, data.count(b"\xf0\x01\x01")))
+        print("gen_pro5_bank: %s: %d sounds" % (fn.name, got))
     kept = patches[:cap]
     names, seen = [], {}
     for k, raw in enumerate(kept):
@@ -109,9 +132,16 @@ def main():
     msg = "gen_pro5_bank: %d sounds from %d files" % (len(kept), len(files))
     if len(patches) > len(kept):
         msg += " (%d more left out: PRO5_MAX=%d)" % (len(patches) - len(kept), cap)
+    if dup:
+        msg += " (%d repeats left out)" % dup
+    if left_out:
+        msg += " (%d left out by groups.txt)" % left_out
     if skipped:
-        msg += " (%d frames skipped: not Prophet-5/10 program dumps)" % skipped
+        msg += " (%d frames skipped: not Prophet-5/10 Rev 4 program dumps)" % skipped
     print(msg)
+    for o in old:
+        print("gen_pro5_bank: WARNING %s is in the ORIGINAL Prophet-5 format (F0 01 01 ..., 1978-84): not read. "
+              "PRO5 reads the Rev 4 files (F0 01 32 ...): Sequential's free factory banks, sequential.com/support/download/prophet-5-10-sounds/" % o)
 
 
 if __name__ == "__main__":
