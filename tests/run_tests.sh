@@ -447,7 +447,9 @@ EOF
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/drumx_test" tests/drumx_test.c -lm
     mkdir -p build/drumx_demo
     run "DRUM-X: every lane sounds and ends, MORPH, TUNE, the pitch envelope, hat choke, the knobs, FOLD, FM, a drum track, demos" "$OUT/drumx_test" build/drumx_demo
-    $CC -O2 -w -ffp-contract=off -Ibuild/gen -Ifirmware/src -o "$OUT/pro5_test" tests/pro5_test.c -lm
+    mkdir -p "$OUT/pro5_bank" && mkdir -p "$OUT/pro5_syx" && cp tests/pro5_fixture.syx "$OUT/pro5_syx/" &&
+        python3 tools/gen_pro5_bank.py "$OUT/pro5_bank/pro5_bank.h" "$OUT/pro5_syx" &&
+        $CC -O2 -w -ffp-contract=off -I"$OUT/pro5_bank" -Ibuild/gen -Ifirmware/src -o "$OUT/pro5_test" tests/pro5_test.c -lm
     mkdir -p build/pro5_demo
     run "PRO5: every sound plays and ends, three voices, EDIT (cutoff, tuning, level), names, bounded at full resonance, demos" "$OUT/pro5_test" build/pro5_demo
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/noise_test" tests/noise_test.c -lm

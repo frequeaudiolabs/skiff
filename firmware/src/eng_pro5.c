@@ -13,10 +13,13 @@
 #include "pro5_fastmath.h"
 #include "pro5_tables.h"
 #include "pro5_patch.c"
+#include "pro5_bank.h"                         /* tools/gen_pro5_bank.py: PRO5_NBANK, PRO5_BANK[][133], PRO5_BANK_LIST */
 #define P5_POLY 3u
 #define P5_OVERSAMPLE 1
 #define VOICE_FS 24000                          /* (one voice's level) */
-#define P5_NTP 9u                               /* INIT and the eight sounds below */
+#define P5_NTP 9u                               /* INIT and the eight sounds below; the imported ones (pro5_syx/) follow */
+#define P5_NALL (P5_NTP + PRO5_NBANK)
+_Static_assert(P5_NALL <= 250u, "PRO5: a preset is a byte (raw_for is the preset + 1)");
 #define P5_MOD_FAST 1
 
 typedef struct { float value; uint8_t stage; } p5_env_t;
@@ -96,11 +99,13 @@ static const uint8_t *const P5_KV[P5_NTP - 1u] = {KV_SYNC, KV_BRASS, KV_STRINGS,
 static const uint8_t *p5_raw(const track_t *t)
 {
     p5_part_t *s = p5_part_of(t);
-    uint32_t pi = t->preset < P5_NTP ? t->preset : 0u;
+    uint32_t pi = t->preset < P5_NALL ? t->preset : 0u;
     if (s->raw_for != pi + 1u) {
         p5_patch_t p;
         p5_patch_init(&p);
-        if (pi)
+        if (pi >= P5_NTP)                       /* an imported sound: its patch as it came */
+            memcpy(p.raw, PRO5_BANK[pi - P5_NTP], P5_RAW_MAX);
+        else if (pi)
             for (const uint8_t *k = P5_KV[pi - 1u]; *k != 255u; k += 2)
                 p.raw[k[0]] = k[1];
         memcpy(s->raw, p.raw, P5_RAW_MAX);
@@ -538,7 +543,8 @@ static void p5_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vm
 
 /* ---- the engine */
 #define P5P(name, tag, mono) {name, {0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 127, 0}, 0, mono, FX(0, 0, 0, 0), TAG(tag)}
-static const preset_t PRO5_PRESETS[P5_NTP] = {
+#define P5B(nm) P5P(nm, PT_KEYS, 0),
+static const preset_t PRO5_PRESETS[P5_NALL] = {
     P5P("P5 INIT", PT_LEAD, 0),
     P5P("P5 SYNC LEAD", PT_LEAD, 1),
     P5P("P5 BRASS", PT_KEYS, 0),
@@ -548,6 +554,7 @@ static const preset_t PRO5_PRESETS[P5_NTP] = {
     P5P("P5 UNI LEAD", PT_LEAD, 1),
     P5P("P5 PWM KEYS", PT_KEYS, 0),
     P5P("P5 SWEEP", PT_FX, 0),
+    PRO5_BANK_LIST(P5B)
 };
 static const engine_t ENG_PRO5 = {
     .name = "PRO5",
@@ -563,7 +570,7 @@ static const engine_t ENG_PRO5 = {
         {"LEVEL B", 0, -63, 63, 0, F_INT, 0},
     },
     .presets = PRO5_PRESETS,
-    .npresets = P5_NTP,
+    .npresets = P5_NALL,
     .poly = P5_POLY,
     .ownenv = 1,
     .note_on = p5_note_on,

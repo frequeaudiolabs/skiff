@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Freaque Audio Labs (Skiff), on tests/drumx_test.c's harness */
 /* PRO5 (src/eng_pro5.c, after Melodee's Prophet-5 engine) on the host, through hostsim.c:
- *   build/host/pro5_test [DEMODIR]
+ *   build/host/pro5_test [DEMODIR]    (built with -I<dir of pro5_bank.h made from tests/pro5_fixture.syx>: four sounds)
  * 1. every sound (INIT and the eight): a chord sounds (peak above -40 dBFS), stays under full scale, has little DC
  *    (the coupling capacitor), and its voices end after the release.
  * 2. at most three voices: a four-note chord leaves one voice stolen, never more than three active.
@@ -9,7 +9,10 @@
  *    +12 doubles the pitch, LEVEL A/B at -63 quieter than +63.
  * 4. the engine is selectable (ENGINES, eng_ok, the order), allowed on the light tracks, 9 sounds, names unique.
  * 5. no NaN or runaway: a hard sustained chord with RES +63 over four seconds stays bounded.
- * 6. demos into DEMODIR: every sound, a chord held 2 s and released.  */
+ * 6. the imported sounds (tools/gen_pro5_bank.py, here the fixture's four: 3 dumps of ID 0x32 and one of 0x31, two names
+ *    repeating): in the list after the nine, unique names of at most 12 letters, each its own patch (the tuning and
+ *    the filter differ), and they sound.
+ * 7. demos into DEMODIR: every sound, a chord held 2 s and released.  */
 #include <stdarg.h>
 #define main hostsim_main
 #include "hostsim.c"
@@ -208,20 +211,24 @@ int main(int argc, char **argv)
         check("EDIT LEVEL A: +63 louder than -63 (the mixer saturates)", r1 > r0 * 1.05, "rms %.0f -> %.0f", r0, r1);
     }
     /* 4 */
-    check("the engine: selectable, 9 sounds, name PRO5", eng_ok(ENGI_PRO5) && ENGINES[ENGI_PRO5] == &ENG_PRO5 &&
-              ENG_PRO5.npresets == 9u && str_eq(ENG_PRO5.name, "PRO5"), 0);
+    check("the engine: selectable, 9 own sounds and the imported ones, name PRO5", eng_ok(ENGI_PRO5) && ENGINES[ENGI_PRO5] == &ENG_PRO5 &&
+              ENG_PRO5.npresets == 9u + PRO5_NBANK && str_eq(ENG_PRO5.name, "PRO5"), 0);
     check("allowed on the light tracks", eng_allowed(NTRK - 1u, ENGI_PRO5), 0);
     {
         int uniq = 1;
         uint32_t e, k;
         for (e = 0; e < NENGINES; e++)
             for (k = 0; k < ENGINES[e]->npresets && ENGINES[e] != &ENG_PRO5; k++)
-                for (i = 0; i < ENG_PRO5.npresets; i++)
+                for (i = 0; i < 9u; i++)
                     uniq &= !str_eq(ENGINES[e]->presets ? ENGINES[e]->presets[k].name : "-", ENG_PRO5.presets[i].name);
         check("sound names unique among the engines, at most 12 letters", uniq, 0);
         for (i = 0; i < ENG_PRO5.npresets; i++)
             uniq &= strlen(ENG_PRO5.presets[i].name) <= 12u;
         check("sound names at most 12 letters", uniq, 0);
+        for (i = 0; i < ENG_PRO5.npresets; i++)
+            for (j = 0; j < i; j++)
+                uniq &= !str_eq(ENG_PRO5.presets[i].name, ENG_PRO5.presets[j].name);
+        check("sound names unique within PRO5 (the imported ones too)", uniq, 0);
     }
     /* 5 */
     {
@@ -237,6 +244,33 @@ int main(int argc, char **argv)
         check("RES +63, CUTOFF +63, four seconds: bounded, not silent", ok, "peak %d", peak(3u * FS, 4u * FS));
     }
     /* 6 */
+    {
+        int ok = ENG_PRO5.npresets == 9u + PRO5_NBANK && PRO5_NBANK == 4u;
+        uint32_t k, pk[4];
+        check("imported: four sounds after the nine", ok, "%u sounds", (unsigned)PRO5_NBANK);
+        for (k = 0; k < PRO5_NBANK && k < 4u; k++) {
+            t = tk(9u + k);
+            trk_note_on(t, 48, 100);
+            run(0, FS);
+            pk[k] = (uint32_t)peak(FS / 4u, FS);
+            snprintf(nm, sizeof nm, "imported %s: sounds", ENG_PRO5.presets[9u + k].name);
+            check(nm, pk[k] > 330u && pk[k] < 32000u, "peak %u", pk[k]);
+        }
+        check("imported: names as the dumps' (upper case, 12 letters, repeat numbered)",
+              str_eq(ENG_PRO5.presets[9].name, "TEST ONE") && str_eq(ENG_PRO5.presets[10].name, "TEST TWO SOF") &&
+                  str_eq(ENG_PRO5.presets[11].name, "TEST ONE2") && str_eq(ENG_PRO5.presets[12].name, "SHORT 128"), "%s | %s | %s | %s",
+              ENG_PRO5.presets[9].name, ENG_PRO5.presets[10].name, ENG_PRO5.presets[11].name, ENG_PRO5.presets[12].name);
+        t = tk(10);
+        trk_note_on(t, 48, 100);
+        run(0, FS);
+        i = period(FS / 2u, 4096);
+        t = tk(9);
+        trk_note_on(t, 48, 100);
+        run(0, FS);
+        j = period(FS / 2u, 4096);
+        check("imported: each its own patch (TEST TWO: FREQ A 36 against 24, a tritone: 2 raw steps a semitone)", i > 0 && j > 0 && i * 13u / 10u < j && i * 15u / 10u > j, "periods %u (two) %u (one)", i, j);
+    }
+    /* 7 */
     for (pi = 0; pi < ENG_PRO5.npresets; pi++) {
         t = tk(pi);
         chord(t, 3);
