@@ -222,7 +222,7 @@ static const uint8_t MIDI_CC_ENG[NENGINES] = {
     0x56, 0x00, 0x30, 0x80, 0x50, 0x07, 0x67, 0x00,   /* ANALOG CUT RES, -, PHASE DCW, LOFI TONE, SAMPLE CUT, VOICE Q,
                                                        * TRIO CUT RES, WHEEL - */
     0x80, 0x30, 0x30, 0x34, 0x30,                     /* GRAIN TONE, PHYS BRIT, DRUM TONE, NOISE FREQ RES, FM6 MLVL */
-    FELUCCA_SLICE ? 0x80 : 0x00,                      /* SLICE TONE */
+    FELUCCA_SLICE ? 0x80 : 0x12,                      /* SLICE TONE, JUN6 CUT RES */
     0x30,                                             /* DRUM-X TONE */
     0x12,                                             /* PRO5 CUT RES */
 };

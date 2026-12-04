@@ -452,6 +452,11 @@ EOF
         $CC -O2 -w -ffp-contract=off -I"$OUT/pro5_bank" -Ibuild/gen -Ifirmware/src -o "$OUT/pro5_test" tests/pro5_test.c -lm
     mkdir -p build/pro5_demo
     run "PRO5: every sound plays and ends, three voices, EDIT (cutoff, tuning, level), names, bounded at full resonance, demos" "$OUT/pro5_test" build/pro5_demo
+    mkdir -p "$OUT/jun6_bank" && mkdir -p "$OUT/jun6_syx" && cp tests/jun6_fixture.syx "$OUT/jun6_syx/" &&
+        python3 tools/gen_jun6_bank.py "$OUT/jun6_bank/jun6_bank.h" "$OUT/jun6_syx" &&
+        $CC -O2 -w -ffp-contract=off -I"$OUT/jun6_bank" -Ibuild/gen -Ifirmware/src -o "$OUT/jun6_test" tests/jun6_test.c -lm
+    mkdir -p build/jun6_demo
+    run "JUN6: every sound plays and ends, six voices, EDIT, the range, sub, high-pass, gate mode, envelope polarity, LFO, keys, names, bounded at full resonance, demos" "$OUT/jun6_test" build/jun6_demo
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/noise_test" tests/noise_test.c -lm
     mkdir -p build/noise_demo
     run "NOISE: colour slopes, key-tracked filter and clock, META period, DC, clipping, retrigger, cost, demos" "$OUT/noise_test" build/noise_demo
