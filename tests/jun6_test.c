@@ -12,6 +12,8 @@
 #include <stdarg.h>
 #define main hostsim_main
 #include "hostsim.c"
+#define UP_HOST 1
+#include "../firmware/src/upreset.c"            /* (the record: up_set_sound, up_params; no flash) */
 #undef main
 
 static int fails;
@@ -162,11 +164,9 @@ static void save(const char *dir, const char *name, uint32_t n)
 }
 
 
-static void setraw(track_t *t, const uint8_t *r)         /* a patch of our own on the track (the preset's copy) */
+static void setraw(track_t *t, const uint8_t *r)         /* a patch of our own on the track (its P_J6_* values) */
 {
-    j6_part_t *P = j6_part_of(t);
-    j6_raw(t);
-    memcpy(P->raw, r, J6_RAW);
+    j6_seed_raw(t->p, r);
 }
 static void tame(uint8_t *r)                              /* a patch made plain: the filter open, nothing but the oscillator */
 {
@@ -481,7 +481,75 @@ int main(int argc, char **argv)
                   "%.1f Hz, %.1f Hz", f0, f1);
         }
     }
-    /* 7 */
+    /* 7 the edited patch is the track's own: a user preset (U1..) holds it, a project does (by the same values) */
+    {
+        up_rec_t r;
+        int16_t def[P_COUNT], v[P_COUNT], ids[22];
+        uint32_t n = 0, k, same = 1;
+        double ra, rb, fa_hz, fb_hz;
+        for (k = P_J6_WAVE; k <= P_J6_POL; k++)
+            ids[n++] = (int16_t)k;
+        _Static_assert(P_J6_POL - P_J6_WAVE + 1 == 22, "JUN6's 22 values");
+        t = tk(7);                                    /* an imported patch, then edited by hand */
+        t->p[P_J6_CUT] = 85;
+        t->p[P_J6_RES] = 30;
+        t->p[P_J6_WAVE] = 3;
+        t->p[P_J6_RANGE] = 0;
+        t->p[P_J6_POL] = 1;
+        t->p[P_J6_PWMS] = 1;
+        t->p[P_J6_HPF] = 1;
+        t->p[P_J6_ATK] = 20;
+        t->p[P_J6_VCA] = 1;
+        t->p[P_J6_LEVEL] = 77;
+        t->p[P_E0] = -20;                             /* the simple EDIT stays: an offset on top */
+        memset(&r, 0, sizeof r);
+        r.used = UP_USED;
+        r.engine = ENGI_JUN6;
+        memcpy(r.name, "MY JUNO", 8);
+        up_set_sound(&r, t->p);
+        for (k = 0; k < P_COUNT; k++)
+            def[k] = TP[k].def;
+        up_params(&r, v, def);
+        for (k = 0; k < P_COUNT; k++)
+            same &= v[k] == t->p[k];
+        check("a user preset holds all 22 values of the patch and EDIT (the record, by stored id)", same && r.np == SID_COUNT &&
+                  SID_COUNT <= UP_SIDS, "np %u of %u", (unsigned)r.np, (unsigned)UP_SIDS);
+        for (k = 0; k < 22u; k++)
+            same &= v[ids[k]] == t->p[ids[k]];
+        trk_note_on(t, 48, 100);
+        run(0, FS);
+        ra = rms(FS / 2u, FS);
+        fa_hz = hz(FS / 2u, FS / 2u + 4096u, 130.8);
+        t = tk(0);                                    /* another sound, then the record's loaded onto it */
+        memcpy(t->p, v, sizeof v);
+        trk_note_on(t, 48, 100);
+        run(0, FS);
+        rb = rms(FS / 2u, FS);
+        fb_hz = hz(FS / 2u, FS / 2u + 4096u, 130.8);
+        check("loaded from the record the sound is the same (the level and the pitch; the phase of a start differs)",
+              rb > ra * 0.98 && rb < ra * 1.02 && ra > 100.0 && fb_hz == fa_hz, "rms %.0f against %.0f, %.1f against %.1f Hz", ra, rb, fa_hz, fb_hz);
+    }
+    /* an older record (no JUN6 values: a version 6 record of before, its count shorter) loads the patch's defaults: J6 INIT */
+    {
+        up_rec_t r;
+        int16_t def[P_COUNT], v[P_COUNT], p0[P_COUNT];
+        uint32_t k, ok = 1;
+        t = tk(0);
+        memcpy(p0, t->p, sizeof p0);
+        memset(&r, 0, sizeof r);
+        r.used = UP_USED;
+        r.engine = ENGI_JUN6;
+        r.ver = UP_VER_SID;
+        up_set_sound(&r, p0);
+        r.np = (uint8_t)(P_J6_WAVE + 8u);             /* only the ids before JUN6's (stored ids < 156) */
+        for (k = 0; k < P_COUNT; k++)
+            def[k] = TP[k].def;
+        up_params(&r, v, def);
+        for (k = P_J6_WAVE; k <= P_J6_POL; k++)
+            ok &= v[k] == TP[k].def;
+        check("an older record (fewer ids): the missing JUN6 values load at J6 INIT's", ok, 0);
+    }
+    /* 8 */
     for (pi = 0; pi < ENG_JUN6.npresets; pi++) {
         t = tk(pi);
         chord(t, 3);

@@ -6,6 +6,9 @@
  * ranges. A sound is the instrument's own 18 values (a patch dump, tools/gen_jun6_bank.py; the engine reads them as the
  * instrument does). Its chorus is the track's CHORUS send (the factory's chorus I or II sets it when the sound
  * loads). EDIT 1 and 2 are offsets to the patch's CUTOFF, RES, ENV amount, the tuning, PW, SUB, ATTACK and RELEASE.
+ * The patch itself is the track's own parameters, P_J6_* (the pages J6 OSC .. J6 AMP: every value of the instrument's
+ * panel): a preset only fills them (j6_seed, from preset_fill), so a track, a project, an automation lane, a user
+ * preset (U1..) and the editor hold the edited sound as any other.
  * Up to six voices (J6_POLY); the engine's own envelope is the voice's amplitude (ownenv, as FM6 and PRO5). Float
  * maths on the FPU (the build asks for it: tools/build.py), no tables: 2^x by a small polynomial.
  * Skiff: the part's state lives in the shared engine area (engines.c eng_mem / eng_lite). */
@@ -40,7 +43,7 @@ typedef struct {
     uint32_t lfo_ph;
     float lfo, lfo_gain, cA, cD, cR, sus, res, level, nlvl, slvl, pw, pwm_lfo, vcf_env, vcf_lfo, dco_lfo;
     int32_t cut, tune16, range16, kybd, hpf_g1000;
-    uint8_t raw[J6_RAW], raw_for;              /* the patch of the track's preset (+ 1), 0 = none yet */
+    uint8_t saw, pulse, gate, man, delay;      /* the switches, from the track's P_J6_* once per block */
 } j6_part_t;
 static inline j6_part_t *j6_part_of(const track_t *t) { return (j6_part_t *)eng_part(t); }
 static inline j6_voice_t *j6_voice(track_t *t, voice_t *v) { return &j6_part_of(t)->voice[(uint32_t)(v - t->v) % J6_POLY]; }
@@ -48,7 +51,7 @@ static inline j6_voice_t *j6_voice(track_t *t, voice_t *v) { return &j6_part_of(
 /* ---- the sounds: INIT and six of ours, then the imported ones (jun6_syx/) */
 #define J6_NTP 7u
 #define J6_NALL (J6_NTP + JUN6_NBANK)
-_Static_assert(J6_NALL <= 250u, "JUN6: a preset is a byte (raw_for is the preset + 1)");
+_Static_assert(J6_NALL <= 250u, "JUN6: a preset is a byte (the track stores its number)");
 /*                 rate dly dco pwm nse cut res env lfo key lvl  A   D   S   R  sub  SW1                          SW2 */
 static const uint8_t J6_OWN[J6_NTP][J6_RAW] = {
     {40, 0, 0, 0, 0, 100, 0, 0, 0, 64, 100, 0, 60, 127, 30, 0, J6_SW1(0, 1, 0, J6_R8), J6_SW2(0, 0, 0, 1)},          /* INIT */
@@ -91,30 +94,49 @@ static inline float j6_blep(uint32_t ph, uint32_t inc)      /* the step at the w
     return 0.0f;
 }
 
-/* the track's patch: its preset's, copied when the preset changes (a preset above the table plays INIT) */
-static const uint8_t *j6_raw(const track_t *t)
+/* a preset's patch (the instrument's 18 values) into the track's parameters: preset_fill calls it after the defaults */
+static void j6_seed_raw(int16_t *p, const uint8_t *r)
 {
-    j6_part_t *P = j6_part_of(t);
-    uint32_t pi = t->preset < J6_NALL ? t->preset : 0u;
-    if (P->raw_for != pi + 1u) {
-        memcpy(P->raw, pi < J6_NTP ? J6_OWN[pi] : JUN6_BANK[pi - J6_NTP], J6_RAW);
-        P->raw_for = (uint8_t)(pi + 1u);
-    }
-    return P->raw;
+    const uint32_t sw1 = r[J6_SW1], sw2 = r[J6_SW2];
+    p[P_J6_WAVE] = (int16_t)(J6_SAW(sw1) | J6_PULSE(sw1) << 1);
+    p[P_J6_RANGE] = (int16_t)((sw1 & 4u) ? 2 : (sw1 & 1u) ? 0 : 1);      /* 4' 16' 8' */
+    p[P_J6_SUB] = r[J6_SUB];
+    p[P_J6_NOISE] = r[J6_NOISE];
+    p[P_J6_PWM] = r[J6_DCO_PWM];
+    p[P_J6_PWMS] = (int16_t)!J6_MAN(sw2);                                 /* 0 by hand, 1 by the LFO */
+    p[P_J6_HPF] = (int16_t)J6_HPF(sw2);
+    p[P_J6_CUT] = r[J6_CUT];
+    p[P_J6_RES] = r[J6_RES];
+    p[P_J6_ENV] = r[J6_VCF_ENV];
+    p[P_J6_KEY] = r[J6_KYBD];
+    p[P_J6_RATE] = r[J6_LFO_RATE];
+    p[P_J6_DELAY] = r[J6_LFO_DELAY];
+    p[P_J6_VIB] = r[J6_DCO_LFO];
+    p[P_J6_VLFO] = r[J6_VCF_LFO];
+    p[P_J6_ATK] = r[J6_ATTACK];
+    p[P_J6_DEC] = r[J6_DECAY];
+    p[P_J6_SUS] = r[J6_SUSTAIN];
+    p[P_J6_REL] = r[J6_RELEASE];
+    p[P_J6_VCA] = (int16_t)J6_GATE(sw2);
+    p[P_J6_LEVEL] = r[J6_LEVEL];
+    p[P_J6_POL] = (int16_t)J6_INV(sw2);
 }
-static inline int32_t j6_v(const uint8_t *p, uint32_t k, int32_t e) { return clamp((int32_t)p[k] + e, 0, 127); }
+static void j6_seed(int16_t *p, uint32_t pi)
+{
+    j6_seed_raw(p, pi < J6_NTP ? J6_OWN[pi] : JUN6_BANK[(pi - J6_NTP) % (JUN6_NBANK + 1u)]);
+}
+static inline int32_t j6_v(const track_t *t, uint32_t id, int32_t e) { return clamp((int32_t)t->p[id] + e, 0, 127); }
 
 static void j6_note_on(track_t *t, voice_t *v)
 {
     j6_part_t *P = j6_part_of(t);
     j6_voice_t *s = j6_voice(t, v);
     uint32_t k, others = 0;
-    const uint8_t *p = j6_raw(t);
     if (!s)
         return;
     for (k = 0; k < J6_POLY; k++)
         others |= P->voice[k].stage != 0u;
-    if (!others && p[J6_LFO_DELAY])             /* the LFO's delay starts with the first key */
+    if (!others && t->p[P_J6_DELAY])             /* the LFO's delay starts with the first key */
         P->lfo_gain = 0.0f;
     if (!s->stage) {                            /* a voice that was free (a retrigger keeps its filter, phase, envelope) */
         memset(s, 0, sizeof *s);
@@ -133,34 +155,37 @@ static int j6_done(track_t *t, voice_t *v)
 static void j6_block(track_t *t)
 {
     j6_part_t *P = j6_part_of(t);
-    const uint8_t *p;
-    int32_t e[8], k, sw2;
+    int32_t e[8], k;
     float tri, ts;
     if (!P)
         return;
-    p = j6_raw(t);
-    sw2 = p[J6_SW2];
     for (k = 0; k < 8; k++)
         e[k] = t->p[P_E0 + k];
     {
-        int32_t cut = j6_v(p, J6_CUT, e[0]), res = j6_v(p, J6_RES, e[1]), env = j6_v(p, J6_VCF_ENV, e[2]);
-        int32_t pw = j6_v(p, J6_DCO_PWM, e[4]), sub = j6_v(p, J6_SUB, e[5]);
-        int32_t atk = j6_v(p, J6_ATTACK, e[6]), rel = j6_v(p, J6_RELEASE, e[7]), dec = j6_v(p, J6_DECAY, 0);
-        int32_t rate = j6_v(p, J6_LFO_RATE, 0), delay = p[J6_LFO_DELAY];
+        int32_t cut = j6_v(t, P_J6_CUT, e[0]), res = j6_v(t, P_J6_RES, e[1]), env = j6_v(t, P_J6_ENV, e[2]);
+        int32_t pw = j6_v(t, P_J6_PWM, e[4]), sub = j6_v(t, P_J6_SUB, e[5]);
+        int32_t atk = j6_v(t, P_J6_ATK, e[6]), rel = j6_v(t, P_J6_REL, e[7]), dec = j6_v(t, P_J6_DEC, 0);
+        int32_t rate = j6_v(t, P_J6_RATE, 0), delay = j6_v(t, P_J6_DELAY, 0);
+        int32_t wave = clamp(t->p[P_J6_WAVE], 0, 3), range = clamp(t->p[P_J6_RANGE], 0, 2);
         uint32_t inc;
+        P->saw = (uint8_t)(wave & 1);
+        P->pulse = (uint8_t)(wave >> 1);
+        P->gate = t->p[P_J6_VCA] != 0;
+        P->man = t->p[P_J6_PWMS] == 0;
+        P->delay = (uint8_t)delay;
         P->cut = 288 + cut * 1712 / 127;                       /* the pitch (1/16 semitone) of the cutoff: 23 Hz .. 12 kHz */
         P->res = (float)res * (4.0f / 127.0f);
-        P->vcf_env = (float)env * (1536.0f / 127.0f) * (J6_INV(sw2) ? -1.0f : 1.0f);    /* up to 8 octaves */
-        P->vcf_lfo = (float)p[J6_VCF_LFO] * (768.0f / 127.0f);                           /* up to 4 octaves */
-        P->dco_lfo = (float)p[J6_DCO_LFO] * (24.0f / 127.0f);                            /* up to 1.5 semitones */
-        P->kybd = p[J6_KYBD];
+        P->vcf_env = (float)env * (1536.0f / 127.0f) * (t->p[P_J6_POL] ? -1.0f : 1.0f);   /* up to 8 octaves */
+        P->vcf_lfo = (float)j6_v(t, P_J6_VLFO, 0) * (768.0f / 127.0f);                     /* up to 4 octaves */
+        P->dco_lfo = (float)j6_v(t, P_J6_VIB, 0) * (24.0f / 127.0f);                       /* up to 1.5 semitones */
+        P->kybd = j6_v(t, P_J6_KEY, 0);
         P->pw = (float)pw;
-        P->nlvl = (float)p[J6_NOISE] * (0.5f / 127.0f);
+        P->nlvl = (float)j6_v(t, P_J6_NOISE, 0) * (0.5f / 127.0f);
         P->slvl = (float)sub * (0.5f / 127.0f);
-        P->level = J6_GATE(sw2) ? (float)p[J6_LEVEL] * (1.0f / 127.0f) : 1.0f;           /* the level slider: gate mode only */
-        P->hpf_g1000 = J6_HPF_G[J6_HPF(sw2)];                                            /* about 240 Hz, 700 Hz, 2.4 kHz */
+        P->level = P->gate ? (float)j6_v(t, P_J6_LEVEL, 0) * (1.0f / 127.0f) : 1.0f;    /* the level slider: gate mode only */
+        P->hpf_g1000 = J6_HPF_G[clamp(t->p[P_J6_HPF], 0, 3)];                           /* about 240 Hz, 700 Hz, 2.4 kHz */
         P->tune16 = e[3] * 16;
-        P->range16 = (p[J6_SW1] & 4) ? 192 : (p[J6_SW1] & 1) ? -192 : 0;
+        P->range16 = (range - 1) * 192;                                                  /* 16' 8' 4' */
         /* the LFO (a triangle), its delay (0 .. 3 s) */
         inc = (uint32_t)(0.1f * j6_exp2((float)rate * (8.2288f / 127.0f)) * (4294967296.0f / (float)FS) * (float)CTL);
         P->lfo_ph += inc;
@@ -184,7 +209,7 @@ static void j6_block(track_t *t)
             tau = 0.0015f * j6_exp2((float)rel * (12.9658f / 127.0f)) * 0.2f;
             P->cR = 1.0f - j6_exp2(-blk / tau);
         }
-        P->sus = (float)p[J6_SUSTAIN] * (1.0f / 127.0f);
+        P->sus = (float)j6_v(t, P_J6_SUS, 0) * (1.0f / 127.0f);
     }
 }
 
@@ -192,15 +217,11 @@ static void j6_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vm
 {
     j6_part_t *P = j6_part_of(t);
     j6_voice_t *s = j6_voice(t, v);
-    const uint8_t *p;
-    uint32_t i, inc, thr, sw1, sw2, saw, pul, hpf;
+    uint32_t i, inc, thr, saw, pul, hpf;
     int32_t pitch, cp, gate_mode, last = 0;
     float a1, g1, w, k, comp, fa, da, g, dg, hg, ma, dma, pw, vel;
     if (!P || !s)
         return;
-    p = j6_raw(t);
-    sw1 = p[J6_SW1];
-    sw2 = p[J6_SW2];
     if (!v->active && !m->amp1) {               /* a stolen voice's last block: fade its last sample to zero */
         if (n > 1u) {
             int32_t step = (int32_t)s->last / (int32_t)(n - 1u);
@@ -210,7 +231,7 @@ static void j6_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vm
         s->last = 0.0f;
         return;
     }
-    gate_mode = (int32_t)J6_GATE(sw2);
+    gate_mode = P->gate;
     /* the envelope: once per block */
     if (!v->gate && s->stage && s->stage != 3u)
         s->stage = 3;
@@ -252,11 +273,11 @@ static void j6_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vm
     inc = cents_inc(clamp(pitch, 0, 2047), 0, m->fine);
     /* the pulse width: by hand, or as far as the LFO takes it; the track's SHAPE moves it */
     pw = P->pw + (float)(m->shape - (64 << 8)) * (1.0f / 256.0f);
-    if (!J6_MAN(sw2))
+    if (!P->man)
         pw *= 0.5f + 0.5f * P->pwm_lfo;
     thr = 0x80000000u + (uint32_t)(j6_clampf(pw, 0.0f, 127.0f) * 15218388.0f);
-    saw = J6_SAW(sw1);
-    pul = J6_PULSE(sw1);
+    saw = P->saw;
+    pul = P->pulse;
     hpf = (uint32_t)P->hpf_g1000;
     fa = s->amp_prev;
     da = (a1 - fa) * (1.0f / (float)n);
@@ -348,4 +369,5 @@ static const engine_t ENG_JUN6 = {
     .done = j6_done,
     .block = j6_block,
     .knob = {P_E0, P_E1, P_E2, P_E6},
+    .seed = j6_seed,
 };

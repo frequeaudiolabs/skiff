@@ -39,6 +39,12 @@ static const char *const N_ORDER[] = {"NOTE", "PLAYED"};
 static const char *const N_LSYNC[] = {"OFF", "4BAR", "2BAR", "1/1", "1/2", "1/4", "1/8", "8T", "1/16", "16T", "1/32"};
 static const char *const N_LTRIG[] = {"NOTE", "FREE"};
 static const char *const N_LPOL[] = {"BI", "UNI"};
+static const char *const N_J6WAVE[] = {"OFF", "SAW", "PULSE", "SAW+PLS"};   /* (Skiff, JUN6) the oscillator's two waves */
+static const char *const N_J6RANGE[] = {"16'", "8'", "4'"};
+static const char *const N_J6PWMS[] = {"HAND", "LFO"};                   /* the pulse width: PWM by hand, or by the LFO */
+static const char *const N_J6HPF[] = {"OFF", "1", "2", "3"};
+static const char *const N_J6VCA[] = {"ENV", "GATE"};
+static const char *const N_J6POL[] = {"+", "-"};
 static const char *const N_ITYPE[] = {"OFF", "SOFT", "HARD", "FOLD", "FUZZ", "CRUSH", "PHASR", "FLANG", "CHOR",
                                       "FILTR"};   /* ((2.5, the user's 6B) appended: stored) */
 /* the INSERT's CRUSH: BITS 1..16 and RATE (the held sample's rate, fx.c INS_HOLD) over the range in 16 even parts */
@@ -209,6 +215,29 @@ static const param_desc_t TP[P_COUNT] = {
     [P_SPAMT] = PD("AMOUNT", F_PCT, 0, 127, 80),
     [P_SPREL] = PD("RELEASE", F_TIME, 0, 127, 73),       /* the bands come back in this long */
     [P_SPSENS] = PD("SENS", F_PCT, 0, 127, 64),          /* how little of the other sound it takes to act */
+    /* (Skiff, JUN6: eng_jun6.c) the JUNO-106's panel, 0..127 as its sliders; the defaults are J6 INIT's */
+    [P_J6_WAVE] = PE("WAVE", N_J6WAVE, 1),
+    [P_J6_RANGE] = PE("RANGE", N_J6RANGE, 1),
+    [P_J6_SUB] = PD("SUB", F_INT, 0, 127, 0),
+    [P_J6_NOISE] = PD("NOISE", F_INT, 0, 127, 0),
+    [P_J6_PWM] = PD("PW", F_INT, 0, 127, 0),
+    [P_J6_PWMS] = PE("PW BY", N_J6PWMS, 0),
+    [P_J6_HPF] = PE("HPF", N_J6HPF, 0),
+    [P_J6_CUT] = PD("CUTOFF", F_INT, 0, 127, 100),
+    [P_J6_RES] = PD("RES", F_INT, 0, 127, 0),
+    [P_J6_ENV] = PD("ENV AMT", F_INT, 0, 127, 0),
+    [P_J6_KEY] = PD("KEY FLW", F_INT, 0, 127, 64),
+    [P_J6_RATE] = PD("LFO RATE", F_INT, 0, 127, 40),
+    [P_J6_DELAY] = PD("LFO DLY", F_INT, 0, 127, 0),
+    [P_J6_VIB] = PD("VIBRATO", F_INT, 0, 127, 0),
+    [P_J6_VLFO] = PD("VCF LFO", F_INT, 0, 127, 0),
+    [P_J6_ATK] = PD("ATTACK", F_INT, 0, 127, 0),
+    [P_J6_DEC] = PD("DECAY", F_INT, 0, 127, 60),
+    [P_J6_SUS] = PD("SUSTAIN", F_INT, 0, 127, 127),
+    [P_J6_REL] = PD("RELEASE", F_INT, 0, 127, 30),
+    [P_J6_VCA] = PE("VCA", N_J6VCA, 0),
+    [P_J6_LEVEL] = PD("VCA LVL", F_INT, 0, 127, 100),                 /* (the gate mode's level) */
+    [P_J6_POL] = PE("ENV POL", N_J6POL, 0),
 };
 
 static const param_desc_t GP[G_COUNT] = {
@@ -584,6 +613,13 @@ static const page_t PAGES[] = {
     {"EDIT 2", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_E7}},
     {"OPERATOR", FAM_EDIT, SC_TRACK, GR_FMOP, {0xFF, 0xFF, 0xFF, 0xFF}},   /* (FM6 LAB) FM6 only: an operator's values */
     {"ALL OPS", FAM_EDIT, SC_TRACK, GR_FMALL, {0xFF, 0xFF, 0xFF, 0xFF}},   /* (FM6 LAB) FM6 only: the voice's (ui_fm6.c) */
+    /* (Skiff, JUN6: eng_jun6.c) JUN6 only: every value of the instrument's panel, four knobs a page (page_visible) */
+    {"J6 OSC", FAM_EDIT, SC_TRACK, GR_NONE, {P_J6_WAVE, P_J6_RANGE, P_J6_SUB, P_J6_NOISE}},
+    {"J6 PW", FAM_EDIT, SC_TRACK, GR_NONE, {P_J6_PWM, P_J6_PWMS, P_J6_HPF, 0xFF}},
+    {"J6 VCF", FAM_EDIT, SC_TRACK, GR_NONE, {P_J6_CUT, P_J6_RES, P_J6_ENV, P_J6_KEY}},
+    {"J6 LFO", FAM_EDIT, SC_TRACK, GR_NONE, {P_J6_RATE, P_J6_DELAY, P_J6_VIB, P_J6_VLFO}},
+    {"J6 ENV", FAM_EDIT, SC_TRACK, GR_NONE, {P_J6_ATK, P_J6_DEC, P_J6_SUS, P_J6_REL}},
+    {"J6 VCA", FAM_EDIT, SC_TRACK, GR_NONE, {P_J6_VCA, P_J6_LEVEL, P_J6_POL, 0xFF}},
     {"LANES", FAM_EDIT, SC_TRACK, GR_LANES, {0xFF, 0xFF, 0xFF, 0xFF}},   /* DRUM only: LANE, its LEVEL TUNE DECAY
                                                                          * (page_desc) */
     {"SOUND", FAM_EDIT, SC_TRACK, GR_DXSND, {0xFF, 0xFF, 0xFF, 0xFF}},     /* (Skiff phase 7, 8) DRUM-X only: a sound of the

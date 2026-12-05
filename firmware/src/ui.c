@@ -682,6 +682,13 @@ static int page_visible(uint32_t i)
     if (PAGES[i].graph == GR_SLICES)
         return 0;
 #endif
+#if FELUCCA_JUN6
+    if (PAGES[i].fam == FAM_EDIT && id >= P_J6_WAVE && id <= P_J6_POL)   /* (Skiff) JUN6's panel */
+        return TSEL->eng_req % NENGINES == ENGI_JUN6;
+#else
+    if (PAGES[i].fam == FAM_EDIT && id >= P_J6_WAVE && id <= P_J6_POL)
+        return 0;
+#endif
     return !(PAGES[i].fam == FAM_EDIT && PAGES[i].id[0] >= P_FM1_ATK &&
              PAGES[i].id[0] <= P_FM4_LEVEL) || (FELUCCA_FM4 && TSEL->eng_req % NENGINES == ENGI_DIGITAL);
 }
@@ -2034,6 +2041,8 @@ static void preset_fill(int16_t *p, const engine_t *e, uint32_t pi)
         for (i = 0; i < NELEM(pr->more) && pr->more[i].id; i++)   /* ((Skiff) its LFO, GLIDE, ..: core.h) */
             p[pr->more[i].id] = pr->more[i].v;
     }
+    if (e->seed)                                      /* ((Skiff) JUN6: the patch's values) */
+        e->seed(p, pi);
 }
 /* preset pi of the engine the track asked for: the sound only (not the steps, not param_kept) */
 static void apply_preset_to(track_t *t, uint32_t pi)

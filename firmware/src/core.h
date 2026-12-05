@@ -140,6 +140,12 @@ enum {                          /* per-track parameters */
                                                 * value); stored ids 148..151 */
     P_SPSRC, P_SPAMT, P_SPREL, P_SPSENS,       /* (songs EQ, eq.c) SPACE: under that track's sound, the bands it fills taken out of
                                                 * this one (BY as DUCK's, AMOUNT, RELEASE, SENS); stored ids 152..155 */
+    P_J6_WAVE, P_J6_RANGE, P_J6_SUB, P_J6_NOISE,   /* (Skiff, JUN6: eng_jun6.c) the JUNO-106's panel as the track's own values: the oscillator, */
+    P_J6_PWM, P_J6_PWMS, P_J6_HPF,             /* its pulse width and the high-pass filter, */
+    P_J6_CUT, P_J6_RES, P_J6_ENV, P_J6_KEY,    /* the filter, */
+    P_J6_RATE, P_J6_DELAY, P_J6_VIB, P_J6_VLFO,   /* the LFO and its two depths, */
+    P_J6_ATK, P_J6_DEC, P_J6_SUS, P_J6_REL,    /* the envelope, */
+    P_J6_VCA, P_J6_LEVEL, P_J6_POL,            /* the amplifier and the envelope's direction; stored ids 156..177 (P_* + 8) */
     P_E0, P_E1, P_E2, P_E3, P_E4, P_E5, P_E6, P_E7,
     P_COUNT
 };
@@ -375,6 +381,9 @@ typedef struct {                 /* an engine (engines.c ENGINES[]; the eng_*.c 
     /* optional (Skiff, PRO5): once per block and part after its voices, on the part's sum (nr voices rendered): the
      * output's coupling capacitor */
     void (*post)(struct track *t, int32_t *out, uint32_t n, uint32_t nr);
+    /* optional (Skiff, JUN6): preset pi's values that are not in preset_t (the engine's own patch) into p, after the
+     * preset's own (ui.c preset_fill: a sound load, a scene's sound) */
+    void (*seed)(int16_t *p, uint32_t pi);
 } engine_t;
 
 /* ------------------------------------------------- tracks, the song --- */

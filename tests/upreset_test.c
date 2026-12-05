@@ -391,7 +391,7 @@ int main(void)
         up_set_sound(&six, s);
         up_params(&six, v, def);
         ok = six.ver == UP_VER_SID && six.np == SID_COUNT && up_valid(&six) && !up_pat(&six) && !up_grid(&six) &&
-             !memcmp(v, s, sizeof s) && UP_SIDS == 176u;
+             !memcmp(v, s, sizeof s) && UP_SIDS == 192u;
         for (k = SID_COUNT; k < UP_SIDS; k++)
             ok &= !six.sid[k];
         bad += check("v6: by stored id, round trip, the rest 0", ok);
