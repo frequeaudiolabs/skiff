@@ -228,6 +228,13 @@ static __attribute__((noinline)) int32_t kb_degree(const track_t *t, int32_t deg
 
 /* key k's note with the octave buttons at oct: the keys are chromatic (F3 = 53). ROOT is the scale's key. With a SCALE
  * on, a key outside it is silent (KB_SILENT: not played, not stepped in). (SEL redesign: QUANT and TRANSP are gone) */
+/* (SEL redesign) a key pressed on a melodic track with RDM on asks for a new random fill (ui_input.c rdm_fill: 0 none, else
+ * the track + 1); the key itself is silent. A kit (an engine that maps the keys itself) has no RDM */
+static volatile uint8_t rdm_req;
+static uint32_t rdm_key(const track_t *t)
+{
+    return t->p[P_RDM] && !chord_kit(t);
+}
 static uint32_t kb_pitch(const track_t *t, uint32_t k, int32_t oct)
 {
     int32_t n = 53 + (int32_t)k + 12 * oct;
@@ -1123,6 +1130,10 @@ static void kb_outer(void)
             kb_note[k] = KB_SILENT;
             if (kb_boot_hold || kb_asleep || (fm1_in.buttons & kb_mask) || kb_lock || song.grid)
                 continue;
+            if (rdm_key(&trk[kb_trk[k]])) {
+                rdm_req = (uint8_t)(kb_trk[k] + 1u);   /* (SEL redesign) RDM on: a new random fill, no note */
+                continue;
+            }
             kb_note[k] = (uint8_t)kb_map(&trk[kb_trk[k]], kb_semi(k));
             if (kb_note[k] != KB_SILENT) {
                 kb_fresh(k);
@@ -1185,6 +1196,10 @@ static __attribute__((noinline)) void keyboard_block(void)
                 kb_note[k] = KB_SILENT;
             else if (song.grid)                   /* the DRUM grid: a lane key plays its lane, the rest are the UI's */
                 kb_note[k] = key_black(k) && key_place(k) < NLANE ? DRUM_LANE_NOTE[key_place(k)] : KB_SILENT;
+            else if (rdm_key(&trk[kb_trk[k]])) {  /* (SEL redesign) RDM on: the key asks for a new random fill, no note */
+                rdm_req = (uint8_t)(kb_trk[k] + 1u);
+                kb_note[k] = KB_SILENT;
+            }
             else
                 kb_note[k] = (uint8_t)kb_map(&trk[kb_trk[k]], k);
             if (kb_note[k] == KB_SILENT)

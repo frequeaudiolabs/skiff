@@ -17,6 +17,7 @@ static const char *const N_ONOFF[] = {"OFF", "ON"};
 /* seq.c kb_map; 1 = SNAP (stored projects: the former ON); 3 = SEQ: SNAP, and the sequencer's notes snap too as
  * they play (seq.c seq_step; the steps keep what was written). Append-only: older projects hold 0..2. (2.1, #74) SOLO:
  * the white keys as WHITE, the black keys single notes of the scale (seq.c kb_pitch, kb_solo) */
+static const char *const N_RDEN[] = {"LOW", "MID", "HIGH"};   /* (SEL redesign) RDM: the notes in the steps, 25 / 50 / 75 % */
 static const char *const N_QUANT[] = {"OFF", "SNAP", "WHITE", "SEQ", "SEQ+T", "SOLO"};   /* ((1.3) SEQ+T appended) */
 /* chord keys (chord.c): the chord's type (the Freaque Step Sequencer's); POLY 1 = no chord */
 static const char *const N_CHRD[] = {"MAJ", "MIN", "7TH", "MJ7", "MN7", "6TH", "SS4", "DIM", "AUG", "AD9"};
@@ -125,8 +126,8 @@ static const param_desc_t TP[P_COUNT] = {
     [P_AORDER] = PE("ORDER", N_ORDER, 0),
     [P_ROOT] = PD("KEY", F_NOTE, 0, 11, 0),
     [P_SCALE] = PE("SCALE", N_SCALE, 0),
-    [P_QUANT] = PE("QUANTIZE", N_QUANT, 0),
-    [P_TRANS] = PD("TRANSP", F_SEMI, -24, 24, 0),
+    [P_QUANT] = PE("RDM", N_ONOFF, 0),                  /* (SEL redesign) page 2: the random fill */
+    [P_TRANS] = PE("DENSITY", N_RDEN, 1),
     [P_SLEN] = PD("LENGTH", F_STEPS, 1, NSTEP, 16),
     [P_SDIV] = PE("DIV", N_DIV, 2),
     [P_SSWING] = PD("SWING", F_PCT, 0, 100, 0),
@@ -198,8 +199,8 @@ static const param_desc_t TP[P_COUNT] = {
     LANE3(0), LANE3(1), LANE3(2), LANE3(3), LANE3(4), LANE3(5), LANE3(6), LANE3(7),
 #undef LANE3
     [P_FOLLOW] = PE("FOLLOW", N_DKSRC, 0),         /* (2.1) chord follow (follow.c): OFF, as before */
-    [P_FMODE] = PE("MODE", N_FMODE, 0),
-    [P_FNOTE] = PE("NOTE", N_FNOTE, 0),
+    [P_FMODE] = PD("HI", F_KEYN, 0, 127, 72),            /* (SEL redesign) the random fill's highest key */
+    [P_FNOTE] = PD("LOW", F_KEYN, 0, 127, 48),           /* .. and its lowest (were the follow's MODE, NOTE) */
     [P_STRUM] = {"STRUM", 0, 0, 100, 0, F_INT, U_MS},   /* (2.5, the user's 7B) ms, 0 OFF: the chord at once */
     [P_SDIR] = PE("DIR", N_SDIR, 0),
     [P_EQLO] = PD("LOW", F_GAIN, -12, 12, 0),            /* (songs EQ, eq.c) */
@@ -495,6 +496,20 @@ static void param_format(const param_desc_t *d, int32_t v, char *val, const char
     case F_NOTE:
         str_cpy(val, N_NOTE[v % 12], 6);
         break;
+    case F_KEYN: {                                  /* (SEL redesign) 60 = "C4" */
+        uint32_t l;
+        str_cpy(val, N_NOTE[v % 12], 6);
+        l = str_len(val);
+        if (v < 12) {
+            val[l] = '-';
+            val[l + 1u] = '1';
+            val[l + 2u] = 0;
+        } else {
+            val[l] = (char)('0' + (v / 12 - 1) % 10);
+            val[l + 1u] = 0;
+        }
+        break;
+    }
     case F_ONOFF:
         str_cpy(val, N_ONOFF[v ? 1 : 0], 6);
         break;
@@ -592,6 +607,8 @@ static const page_t PAGES[] = {
     {"SPACE", FAM_FX, SC_TRACK, GR_NONE, {P_SPSRC, P_SPAMT, P_SPREL, P_SPSENS}},
     {"SCALE", FAM_SCL, SC_TRACK, GR_SCALE, {P_ROOT, P_SCALE, P_CHRD, P_VOIC}},   /* (SEL redesign) the one SEL page: KEY, SCALE,
                                                                           * CHORD, POLY (chord.c, seq.c kb_pitch) */
+    {"RANDOM", FAM_SCL, SC_TRACK, GR_SCALE, {P_RDM, P_RDEN, P_RHI, P_RLO}},   /* (SEL redesign) page 2: RDM, DENSITY, HI, LOW
+                                                                           * (ui_input.c rdm_fill) */
     {"EDIT 1", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E0, P_E1, P_E2, P_E3}},
     {"EDIT 2", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_E7}},
     {"OPERATOR", FAM_EDIT, SC_TRACK, GR_FMOP, {0xFF, 0xFF, 0xFF, 0xFF}},   /* (FM6 LAB) FM6 only: an operator's values */

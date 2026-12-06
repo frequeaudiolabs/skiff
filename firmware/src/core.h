@@ -80,7 +80,8 @@ enum {
     F_INT, F_PCT, F_BIPCT, F_TIME, F_LFOHZ, F_CUTOFF, F_DB, F_SEMI, F_ENUM, F_BPM, F_NOTE,
     F_ONOFF, F_OCT, F_STEPS, F_ST16,  /* (Skiff U1) F_ST16: 0..127, 64 = 0, 3/16 semitone a step (DRUM's TUNE) */
     F_SHAPE,                          /* (2.5) the FILTR insert's SHAPE: LP (0) .. BP (64) .. HP (127), "30 BP" between */
-    F_GAIN                            /* (songs EQ) -12 .. +12 dB, "+3 dB" */
+    F_GAIN,                           /* (songs EQ) -12 .. +12 dB, "+3 dB" */
+    F_KEYN                            /* (SEL redesign) a MIDI key number as its note name: 60 = "C4" */
 };
 
 /* (Skiff 2.0) 16 bytes, its fields in this order (the initializers' too): a unit is one of the few a descriptor names
@@ -104,7 +105,7 @@ enum {                          /* per-track parameters */
     P_LD_PIT, P_LD_FLT, P_LD_SHP, P_LD_AMP,
     P_AMODE, P_ARATE, P_AOCT, P_AGATE,
     P_ASWING, P_APROB, P_AHOLD, P_AORDER,
-    P_ROOT, P_SCALE, P_QUANT, P_TRANS,
+    P_ROOT, P_SCALE, P_QUANT, P_TRANS,         /* (SEL redesign) P_QUANT and P_TRANS are RDM's ON/OFF and DENSITY: see P_RDM */
     P_SLEN, P_SDIV, P_SSWING, P_SGATE,
     P_DIST, P_CHOR, P_DLY, P_REV,
     P_VOICE, P_GLIDE, P_PAN, P_MUTE,
@@ -404,6 +405,12 @@ enum { ST_NOTE, ST_TIE, ST_REST };
                                           * seq_step, seq_ratchet); RATCH x1 with it: RATCH's fifth value (step_rflam) */
 #define FLAM_SAMPLES 661u                /* 15 ms (at most half the step) */
 #define NLANE 8                  /* drum lanes of a step (the DRUM engine's: eng_drum.c DRUM_LANE_NOTE) */
+/* (SEL redesign) SEL page 2, the random fill (ui_input.c rdm_fill): the places of the retired QUANTIZE, TRANSP and the chord
+ * follow's MODE, NOTE (the layout and every stored id stay) */
+#define P_RDM P_QUANT                    /* OFF / ON */
+#define P_RDEN P_TRANS                   /* DENSITY: LOW MID HIGH */
+#define P_RHI P_FMODE                    /* the highest key number */
+#define P_RLO P_FNOTE                    /* the lowest key number */
 typedef struct {                 /* acid-style step: up to 4 notes (POLY), time, accent, slide; drum hits */
     uint8_t note[4];
     uint8_t n;                   /* notes in use, 0 = empty */

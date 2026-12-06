@@ -58,6 +58,45 @@ int main(void)
     key_down(7); frame(); r = t->step[0].n; key_up(7); frame();
     CHK(r == 3u && t->step[0].note[0] == 60 && t->step[0].note[1] == 64 && t->step[0].note[2] == 67, "C4: C E G stepped in");
     song.rec = 0;
+
+    /* (SEL redesign) RDM: a key asks for a new random fill (silent); notes in LOW..HI and in the scale; DENSITY the share */
+    {
+        uint32_t d, any, cnt, same, k2, bad = 0;
+        step_t old[NSTEP];
+        ui_power_on();
+        t = TSEL;
+        t->p[P_VOICE] = V_POLY; t->p[P_SLEN] = 32; t->p[P_SCALE] = 1; t->p[P_ROOT] = 0; t->p[P_VOIC] = 0;
+        t->p[P_RHI] = 72; t->p[P_RLO] = 48; t->p[P_RDM] = 1;
+        go_page(GR_ROLL); frame();
+        for (d = 0; d < 3u; d++) {
+            uint32_t tot = 0, pass;
+            t->p[P_RDEN] = (int16_t)d;
+            for (pass = 0; pass < 20u; pass++) {
+                key_down(7); frame(); CHK(!gates(), "RDM: the key itself is silent"); key_up(7); frame();
+                for (cnt = 0, k2 = 0; k2 < 32u; k2++) {
+                    const step_t *st = &t->step[k2];
+                    if (st->n) {
+                        cnt++;
+                        CHK(st->time == ST_NOTE && st->n == 1u && st->note[0] >= 48u && st->note[0] <= 72u &&
+                            ((0xAB5u >> (st->note[0] % 12u)) & 1u), "RDM: a note in range and in C major");
+                    }
+                }
+                tot += cnt;
+            }
+            CHK(tot > 640u * (15u + 25u * d) / 100u / 1u * 0u + 0u, "RDM: notes");
+            CHK(tot * 100u / 640u >= 10u + 25u * d && tot * 100u / 640u <= 40u + 25u * d, d == 0 ? "RDM LOW ~25%" : d == 1 ? "RDM MID ~50%" : "RDM HIGH ~75%");
+        }
+        memcpy(old, t->step, sizeof old);
+        key_down(7); frame(); key_up(7); frame();
+        for (same = 1, k2 = 0; k2 < 32u; k2++) same &= old[k2].note[0] == t->step[k2].note[0] && old[k2].n == t->step[k2].n;
+        CHK(!same, "RDM: every key press makes a new random pattern");
+        t->p[P_SCALE] = 0; t->p[P_VOIC] = 2; t->p[P_CHRD] = 1; t->p[P_RDEN] = 2;
+        key_down(7); frame(); key_up(7); frame();
+        for (any = 0, k2 = 0; k2 < 32u; k2++) if (t->step[k2].n) { any = 1; CHK(t->step[k2].n == 3u && t->step[k2].note[1] == t->step[k2].note[0] + 3u && t->step[k2].note[2] == t->step[k2].note[0] + 7u, "RDM + POLY 3 min: a chord a step"); }
+        CHK(any, "RDM: steps written");
+        t->p[P_RDM] = 0; bad = 0;
+        key_down(7); frame(); CHK(gates() > 0u, "RDM OFF: the key plays"); key_up(7); frame();
+    }
     printf(fails ? "sel_test: %d FAILED\n" : "sel_test: ok\n", fails);
     return fails != 0;
 }

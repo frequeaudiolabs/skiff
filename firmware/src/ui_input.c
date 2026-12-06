@@ -1836,6 +1836,46 @@ static void entry_open(track_t *t, uint32_t i)
         keep |= (uint64_t)1 << j;                      /* what the keys write here isn't held by a TIE after it) */
     ed_close(t, w, len, keep);
 }
+/* (SEL redesign) SEL page 2, RDM: the track's pattern (its LENGTH) cleared and filled again at random. DENSITY is the share of
+ * the steps that get notes (LOW 25 %, MID 50 %, HIGH 75 %); a note is any key from LOW to HI that the SCALE (with the KEY)
+ * lets through, or any when the SCALE is OFF; POLY 2..4 makes each a chord as the keys do (chord_make). Every call starts
+ * from nothing: no step, tie or accent of the old pattern is kept */
+static void rdm_fill(track_t *t)
+{
+    uint8_t pool[128];
+    uint32_t len = (uint32_t)t->p[P_SLEN], np = 0, mask = scale_mask(t), pct = 25u + 25u * (uint32_t)clamp(t->p[P_RDEN], 0, 2), i, j;
+    int32_t lo = t->p[P_RLO], hi = t->p[P_RHI], x;
+    if (lo > hi) {
+        x = lo;
+        lo = hi;
+        hi = x;
+    }
+    for (x = lo; x <= hi && x < 128; x++)
+        if (!t->p[P_SCALE] || ((mask >> (uint32_t)((x - t->p[P_ROOT] + 120) % 12)) & 1u))
+            pool[np++] = (uint8_t)x;
+    if (!np) {
+        ui_message("RDM: NO NOTE IN RANGE");
+        return;
+    }
+    for (i = 0; i < len && i < NSTEP; i++) {
+        step_t *st = &t->step[i];
+        step_clear(st);
+        if (rng() % 100u >= pct)
+            continue;
+        {
+            uint8_t ch[CHORD_MAX];
+            int32_t r;
+            uint16_t m;
+            uint32_t n = chord_make(t, pool[rng() % np], ch, &r, &m);
+            for (j = 0; j < n && j < 4u; j++)
+                st->note[j] = ch[j];
+            st->n = (uint8_t)(n < 4u ? n : 4u);
+            st->time = ST_NOTE;
+        }
+    }
+    ui.force = 1;
+}
+
 /* SEQ step entry = step recording (1.2, Discussion #133: only with the track armed and the transport stopped), acid
  * style: the keys pressed together (POLY: up to 4 notes, MONO: the last one) become the cursor step; releasing all
  * keys moves on past it ((2.0, #31) PRESETS meanwhile its LENGTH, its ties: past them; wrapping inside LEN). With CHRD
@@ -2583,6 +2623,12 @@ static void ui_input(void)
     if (notes && slice_page_on())                       /* SLICES: a key picks the slice it plays */
         slice_keys_pick(notes);
 #endif
+    if (rdm_req) {                                      /* (SEL redesign) a key with RDM on: a new random fill */
+        uint32_t ri = (uint32_t)rdm_req - 1u;
+        rdm_req = 0;
+        if (ri < NTRK && rdm_key(&trk[ri]))
+            rdm_fill(&trk[ri]);
+    }
     lock_keys();                                        /* (a grid key on a hit let go: the hit goes) */
     if (song.grid) {
         grid_keys(notes);

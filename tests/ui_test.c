@@ -4008,10 +4008,8 @@ static int test_chord_page(void)
     go_home(); frame();
     press(B_SCL); frames(400);
     ok = str_eq(cur_page()->title, "SCALE") && cur_page()->fam == FAM_SCL;
-    press(B_SCL); frames(400);
-    ok &= str_eq(cur_page()->title, "SCALE") && cur_page()->fam == FAM_SCL;
-    bad += check("SEL: one page (KEY SCALE CHORD POLY), tapped again it stays", ok && cur_page()->id[0] == P_ROOT &&
-                 cur_page()->id[1] == P_SCALE && cur_page()->id[2] == P_CHRD && cur_page()->id[3] == P_VOIC);
+    bad += check("SEL: page 1 (KEY SCALE CHORD POLY)", ok && cur_page()->id[0] == P_ROOT && cur_page()->id[1] == P_SCALE &&
+                 cur_page()->id[2] == P_CHRD && cur_page()->id[3] == P_VOIC);
     memset(host_screen, 0, sizeof host_screen); ui.force = 1; ui_draw();
     turn(EN_K3, 1); frame();
     turn(EN_K4, 2); frame();
@@ -4020,6 +4018,9 @@ static int test_chord_page(void)
     ok = gates() == 3u && chord_last[song.sel].root == 60;
     key_up(7); frame();
     bad += check("  a key plays the chord (3 notes)", ok && !gates());
+    press(B_SCL); frames(400);
+    bad += check("SEL tapped again: page 2 (RDM DENSITY HI LOW)", str_eq(cur_page()->title, "RANDOM") && cur_page()->fam == FAM_SCL &&
+                 cur_page()->id[0] == P_RDM && cur_page()->id[1] == P_RDEN && cur_page()->id[2] == P_RHI && cur_page()->id[3] == P_RLO);
     t->p[P_CHRD] = 3; t->p[P_VOIC] = 3;
     apply_preset_to(t, 1);
     bad += check("  a sound load keeps CHORD and POLY (SEL settings)", t->p[P_CHRD] == 3 && t->p[P_VOIC] == 3);

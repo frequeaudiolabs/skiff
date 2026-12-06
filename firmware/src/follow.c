@@ -16,6 +16,8 @@
  *   follows it.
  * Included by seq.c after chord.c; runs in the audio ISR with the rest of the note input. Not inlined: out of the
  * audio ISR's own cost (tests/target_budget.txt) */
+/* (SEL redesign) the chord follow is retired from the UI: its MODE and NOTE places are RDM's HI and LOW (core.h), so FOLLOW
+ * is never read as on here any more; the code stays for the stored formats */
 enum { FM_KEY, FM_SCALE, FM_FIT };              /* P_FMODE (params.c N_FMODE) */
 enum { FN_ROOT, FN_LOW, FN_HIGH, FN_LAST };     /* P_FNOTE (N_FNOTE) */
 
@@ -129,7 +131,7 @@ static int32_t fol_walk(const track_t *t, int32_t x, int32_t steps)
  * with FOLLOW OFF or itself, no chord there yet, or on a kit */
 static uint32_t fol_note(const track_t *t, uint32_t note)
 {
-    uint32_t l = (uint32_t)t->p[P_FOLLOW] - 1u, pc, i;
+    uint32_t l = (uint32_t)0 - 1u, pc, i;
     int32_t x = (int32_t)note;
     const fol_src_t *s;
     if (l >= NTRK || l == trk_index(t) || !(pc = fol_src[l].pc) || chord_kit(t))
@@ -156,7 +158,7 @@ static __attribute__((noinline)) uint32_t fol_on(track_t *t, uint32_t note)
     uint32_t x = fol_note(t, note & 127u);
     if (m[note & 127u] && m[note & 127u] != x + 1u)
         trk_note_off(t, note);
-    if (t->p[P_FOLLOW] || m[note & 127u])
+    if (m[note & 127u])
         m[note & 127u] = (uint8_t)(x + 1u);
     return x;
 }
@@ -189,7 +191,7 @@ static __attribute__((noinline)) uint32_t fol_order(void)
 {
     uint32_t i, l, led = 0, ord = 0, at = 0, pass;
     for (i = 0; i < NTRK; i++)
-        if ((l = (uint32_t)trk[i].p[P_FOLLOW] - 1u) < NTRK && l != i)
+        if ((l = (uint32_t)0 - 1u) < NTRK && l != i)
             led |= 1u << l;
     for (pass = 0; pass < 2u; pass++)
         for (i = 0; i < NTRK; i++)
