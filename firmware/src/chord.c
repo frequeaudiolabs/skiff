@@ -13,14 +13,26 @@
  * engine that maps the keys itself) ignores CHRD. Every source keeps the notes it started (kb_chord for a
  * key, mchord for a MIDI note) and its release ends exactly those, so CHRD / VOIC changed while it is held
  * leave nothing hanging. A note several sources hold sounds once and ends with the last of them. */
-enum { CH_OFF, CH_DIA3, CH_DIA7, CH_MAJ, CH_MIN, CH_DOM7, CH_MAJ7, CH_MIN7, CH_SUS4, CH_POW };
-enum { VC_CLOSE, VC_OPEN, VC_INV1, VC_INV2, VC_BASS };
+/* (SEL redesign) the chord keys: with POLY 2..4 one key plays a chord on it (the key is the root); POLY 1 = no chord.
+ * CHORD picks the type (the Freaque Step Sequencer's tables): POLY 3 the triad of the type, POLY 4 its four-note
+ * form, POLY 2 the first two tones of the triad. At most CHORD_MAX notes, notes outside 0..127 left out.
+ * The key is mapped first (kb_map: the scale, the octave), the chord is built on the note it gives. A key outside
+ * the SCALE (kb_map KB_SILENT) plays nothing. MONO / LEGATO / UNISON parts play the chord's root only; a kit (the
+ * DRUM engine, slices: an engine that maps the keys itself) ignores the chords. */
 #define CHORD_MAX 4u
+#define CHORD_TYPES 10u
 #define MCHORD_N 24u                     /* MIDI notes held as chords at once (more: their root alone) */
 
-static const int8_t CHORD_SHAPE[CH_POW - CH_MAJ + 1][CHORD_MAX] = {
-    {0, 4, 7, -1}, {0, 3, 7, -1}, {0, 4, 7, 10}, {0, 4, 7, 11}, {0, 3, 7, 10}, {0, 5, 7, -1}, {0, 7, 12, -1},
+/* maj min 7th mj7 mn7 6th ss4 dim aug ad9 */
+static const int8_t CHORD3[CHORD_TYPES][3] = {
+    {0, 4, 7}, {0, 3, 7}, {0, 4, 10}, {0, 4, 11}, {0, 3, 10}, {0, 4, 9}, {0, 5, 7}, {0, 3, 6}, {0, 4, 8}, {0, 4, 14},
 };
+static const int8_t CHORD4[CHORD_TYPES][4] = {
+    {0, 4, 7, 12}, {0, 3, 7, 10}, {0, 4, 10, 14}, {0, 4, 7, 11}, {0, 3, 10, 14},
+    {0, 4, 9, 14}, {0, 5, 7, 10}, {0, 3, 6, 9},   {0, 4, 8, 10},  {0, 4, 7, 14},
+};
+/* POLY (1..4): P_VOIC holds POLY - 1 */
+#define POLY_OF(t) ((uint32_t)clamp((t)->p[P_VOIC], 0, 3) + 1u)
 
 static uint8_t kb_chord[KB_N][CHORD_MAX], kb_chn[KB_N];   /* the notes key k started (kb_chn 0: none) */
 typedef struct { uint8_t id, ch, src, n, note[CHORD_MAX]; } mchord_t;   /* id: track + 1, 0 = free */
@@ -36,96 +48,30 @@ static int chord_kit(const track_t *t)
     return e->oneshot || (e->keys && e->keys(t, 0) >= 0);
 }
 
-/* the tones of the chord (semitones above *root, ascending, iv[0] = 0) -> their number; DIA may move *root
- * down onto the scale */
-static uint32_t chord_tones(const track_t *t, uint32_t mode, int32_t *root, int32_t *iv)
-{
-    uint32_t n = 0, i;
-    if (mode >= CH_MAJ) {
-        for (i = 0; i < CHORD_MAX && CHORD_SHAPE[mode - CH_MAJ][i] >= 0; i++)
-            iv[n++] = CHORD_SHAPE[mode - CH_MAJ][i];
-        return n;
-    }
-    {
-        uint32_t mask = scale_mask(t), deg[12], c = 0, at = 0, guard = 12;
-        int32_t r = t->p[P_ROOT];
-        if (mask == 0xFFFu)
-            mask = SCALE_MASK[1];                       /* CHR: no key of its own, the major scale of ROOT */
-        while (guard-- && !((mask >> (uint32_t)((*root - r + 120) % 12)) & 1u))
-            (*root)--;                                  /* outside the scale: the scale note below */
-        for (i = 0; i < 12u; i++)
-            if ((mask >> i) & 1u) {
-                if (i == (uint32_t)((*root - r + 120) % 12))
-                    at = c;
-                deg[c++] = i;
-            }
-        for (i = 0; i < (mode == CH_DIA7 ? 4u : 3u); i++) {   /* every other note of the scale */
-            uint32_t k = at + 2u * i;
-            iv[n++] = (int32_t)deg[k % c] + 12 * (int32_t)(k / c) - (int32_t)deg[at];
-        }
-        return n;
-    }
-}
-
 /* the chord on note `root` as track t plays it now -> out (ascending), the number of notes (1..CHORD_MAX);
- * *rp its root, *maskp its tones above the root (bit i: i semitones; 0 = no chord). The root alone when CHRD
- * is OFF, on a kit, or for MONO / LEGATO / UNISON (their chord's root) with the ARP off ((2.0.3) the ARP plays a
- * note at a time anyway: its chord whole) */
+ * *rp its root, *maskp its tones above the root (bit i: i semitones; 0 = no chord). The root alone when POLY is 1,
+ * on a kit, or for MONO / LEGATO / UNISON with the ARP off ((2.0.3) the ARP plays a note at a time anyway: its
+ * chord whole) */
 static uint32_t chord_make(const track_t *t, uint32_t root, uint8_t *out, int32_t *rp, uint16_t *maskp)
 {
-    int32_t iv[CHORD_MAX + 1u], r = (int32_t)root, x;
-    uint32_t mode = (uint32_t)t->p[P_CHRD], n, i, j, m = 0;
+    uint32_t poly = POLY_OF(t), ty = (uint32_t)clamp(t->p[P_CHRD], 0, (int32_t)CHORD_TYPES - 1), i, m = 0;
+    int32_t r = (int32_t)root, x;
     uint16_t mask = 0;
     *rp = r;
     *maskp = 0;
-    if (!mode || mode > CH_POW || chord_kit(t)) {
+    if (poly < 2u || chord_kit(t)) {
         out[0] = (uint8_t)root;
         return 1;
     }
-    n = chord_tones(t, mode, &r, iv);
-    for (i = 0; i < n; i++)
-        mask |= (uint16_t)(1u << (iv[i] % 12));
-    *rp = r;
+    for (i = 0; i < poly; i++)
+        mask |= (uint16_t)(1u << ((uint32_t)(poly == 4u ? CHORD4[ty][i] : CHORD3[ty][i]) % 12u));
     *maskp = mask;
     if (trk_vmode(t) != V_POLY && !t->p[P_AMODE]) {     /* one voice: the root (the ARP: all of it) */
         out[0] = (uint8_t)clamp(r, 0, 127);
         return 1;
     }
-    switch (t->p[P_VOIC]) {
-    case VC_OPEN:                                       /* 1-5-3(-7): the second tone an octave up */
-        if (n >= 3u)
-            iv[1] += 12;
-        break;
-    case VC_INV2:
-    case VC_INV1:
-        for (j = 0; j < (t->p[P_VOIC] == VC_INV2 ? 2u : 1u); j++) {   /* the lowest tone an octave up */
-            x = iv[0] + 12;
-            for (i = 1; i < n; i++)
-                iv[i - 1u] = iv[i];
-            iv[n - 1u] = x;
-        }
-        break;
-    case VC_BASS:                                       /* the root an octave down; a seventh drops its fifth */
-        if (n == CHORD_MAX) {
-            iv[2] = iv[3];
-            n--;
-        }
-        for (i = n; i > 0; i--)
-            iv[i] = iv[i - 1u];
-        iv[0] = -12;
-        n++;
-        break;
-    default:
-        break;
-    }
-    for (i = 1; i < n; i++)                             /* ascending */
-        for (j = i; j > 0 && iv[j - 1u] > iv[j]; j--) {
-            x = iv[j];
-            iv[j] = iv[j - 1u];
-            iv[j - 1u] = x;
-        }
-    for (i = 0; i < n && m < CHORD_MAX; i++) {          /* inside 0..127, each note once */
-        x = r + iv[i];
+    for (i = 0; i < poly && m < CHORD_MAX; i++) {       /* inside 0..127, each note once */
+        x = r + (poly == 4u ? CHORD4[ty][i] : CHORD3[ty][i]);
         if (x < 0 || x > 127 || (m && out[m - 1u] == (uint8_t)x))
             continue;
         out[m++] = (uint8_t)x;

@@ -3995,9 +3995,9 @@ static int test_bughunt_ui(void)
     return bad;
 }
 
-/* the chord keys on the device (chord.c): SCL tapped again is the CHORD page, KNOB 1 CHRD, KNOB 2 VOIC, the graph
- * names the last chord (MONO gray); a sound load keeps them; the SCL layer's KNOB 3 / 4 are CHRD / VOIC, OCT-
- * puts them back */
+/* (SEL redesign) the one SEL page: KEY, SCALE, CHORD, POLY. SEL tapped again stays on it; KNOB 3 / 4 are CHORD / POLY;
+ * a key plays a chord of POLY notes (POLY 1: none); the SCL layer's four knobs are the page's four, OCT- puts them
+ * back */
 static int test_chord_page(void)
 {
     int bad = 0, ok;
@@ -4007,42 +4007,39 @@ static int test_chord_page(void)
     t->p[P_VOICE] = V_POLY;
     go_home(); frame();
     press(B_SCL); frames(400);
-    ok = str_eq(cur_page()->title, "SCALE");
+    ok = str_eq(cur_page()->title, "SCALE") && cur_page()->fam == FAM_SCL;
     press(B_SCL); frames(400);
-    ok &= str_eq(cur_page()->title, "CHORD") && cur_page()->graph == GR_CHORD && cur_page()->fam == FAM_SCL;
-    bad += check("SCL tapped again: the CHORD page (CHRD VOIC, the chord graph)", ok && cur_page()->id[0] == P_CHRD &&
-                 cur_page()->id[1] == P_VOIC);
+    ok &= str_eq(cur_page()->title, "SCALE") && cur_page()->fam == FAM_SCL;
+    bad += check("SEL: one page (KEY SCALE CHORD POLY), tapped again it stays", ok && cur_page()->id[0] == P_ROOT &&
+                 cur_page()->id[1] == P_SCALE && cur_page()->id[2] == P_CHRD && cur_page()->id[3] == P_VOIC);
     memset(host_screen, 0, sizeof host_screen); ui.force = 1; ui_draw();
-    bad += check("  CHRD OFF: the page draws", cur_page()->graph == GR_CHORD && ui.graph_sig != 0u);
-    turn(EN_K1, 1); frame();
-    turn(EN_K2, 1); frame();
-    bad += check("  KNOB 1: CHRD DIA3, KNOB 2: VOIC OPEN", t->p[P_CHRD] == CH_DIA3 && t->p[P_VOIC] == VC_OPEN);
-    key_down(7); frame();                                          /* C4 in C (SCALE CHR: the major of C) */
+    turn(EN_K3, 1); frame();
+    turn(EN_K4, 2); frame();
+    bad += check("  KNOB 3: CHORD min, KNOB 4: POLY 3", t->p[P_CHRD] == 1 && t->p[P_VOIC] == 2);
+    key_down(7); frame();                                          /* C4: a chord of 3 */
     ok = gates() == 3u && chord_last[song.sel].root == 60;
-    memset(host_screen, 0, sizeof host_screen); ui.force = 1; ui_draw();
     key_up(7); frame();
-    bad += check("  a key plays the chord, the graph shows it (C)", ok && !gates());
-    t->p[P_CHRD] = CH_MIN7; t->p[P_VOIC] = VC_BASS;
+    bad += check("  a key plays the chord (3 notes)", ok && !gates());
+    t->p[P_CHRD] = 3; t->p[P_VOIC] = 3;
     apply_preset_to(t, 1);
-    bad += check("  a sound load keeps CHRD and VOIC (SCL settings)", t->p[P_CHRD] == CH_MIN7 && t->p[P_VOIC] == VC_BASS);
+    bad += check("  a sound load keeps CHORD and POLY (SEL settings)", t->p[P_CHRD] == 3 && t->p[P_VOIC] == 3);
     set_engine_of(t, ENGI_DRUM); t->engine = t->eng_req; frame();
-    memset(host_screen, 0, sizeof host_screen); ui.force = 1; ui_draw();
-    bad += check("  a kit (DRUM): the page says so", chord_kit(t));
+    bad += check("  a kit (DRUM): no chords", chord_kit(t));
     ui_power_on();
     t = TSEL;
-    t->p[P_CHRD] = CH_OFF; t->p[P_VOIC] = VC_CLOSE;
+    t->p[P_CHRD] = 0; t->p[P_VOIC] = 0;
     go_home(); frame();
     btn_down(B_SCL); frames(800);
     ok = ui.layer == LAYER_SCL;
     turn(EN_K3, 2); frame();
     turn(EN_K4, 1); frame();
-    ok &= t->p[P_CHRD] == CH_DIA7 && t->p[P_VOIC] == VC_OPEN && t->p[P_QUANT] == 0 && t->p[P_TRANS] == 0;
+    ok &= t->p[P_CHRD] == 2 && t->p[P_VOIC] == 1;
     turn(EN_K1, 2); frame();
     ok &= t->p[P_ROOT] == 2;
     oct_back();
     btn_up(B_SCL); frame();
-    bad += check("SCL layer: KNOB 1 ROOT, 3 CHRD, 4 VOIC (QNT TRN untouched); OCT- puts them back", ok &&
-                 t->p[P_CHRD] == CH_OFF && t->p[P_VOIC] == VC_CLOSE && t->p[P_ROOT] == 0 && ui.home);
+    bad += check("SCL layer: KNOB 1 KEY, 3 CHORD, 4 POLY; OCT- puts them back", ok &&
+                 t->p[P_CHRD] == 0 && t->p[P_VOIC] == 0 && t->p[P_ROOT] == 0 && ui.home);
     btn_down(B_SCL); frames(800);
     memset(host_screen, 0, sizeof host_screen); ui.force = 1; ui_draw();
     ok = ui.layer == LAYER_SCL;
@@ -4263,19 +4260,19 @@ static int test_bughunt_ui2(void)
         }
     }
     {   /* 2. STEP entry with CHRD on writes what the key sounds, as live recording does */
-        static const uint32_t KEY[2] = {7u, 8u};                      /* C4, C#4 (out of C major) */
+        static const uint32_t KEY[2] = {7u, 9u};                      /* C4, D4 (both in C major) */
         uint32_t v, j, ok = 1;
         for (v = 0; v < 2u; v++)
             for (j = 0; j < 2u; j++) {
                 track_t *t;
                 step_t e, r;
-                ui_power_on(); t = TSEL; t->p[P_VOICE] = v ? V_MONO : V_POLY; t->p[P_CHRD] = CH_DIA3; t->p[P_SCALE] = 1;
+                ui_power_on(); t = TSEL; t->p[P_VOICE] = v ? V_MONO : V_POLY; t->p[P_CHRD] = 0; t->p[P_VOIC] = 2; t->p[P_SCALE] = 1;
                 track_defaults_steps(t); go_page(GR_ROLL); cursor_set(0); frame(); song.rec = 1;   /* (#133: armed) */
                 key_down(KEY[j]); frame();
                 e = t->step[0];
                 key_up(KEY[j]); frame(); song.rec = 0;
-                ok &= e.n == (v ? 1u : 3u) && e.note[0] == 60u && (v || (e.note[1] == 64u && e.note[2] == 67u));
-                ui_power_on(); t = TSEL; t->p[P_VOICE] = v ? V_MONO : V_POLY; t->p[P_CHRD] = CH_DIA3; t->p[P_SCALE] = 1;
+                ok &= e.n == (v ? 1u : 3u) && e.note[0] == 60u + 2u * j && (v || (e.note[1] == 64u + 2u * j && e.note[2] == 67u + 2u * j));
+                ui_power_on(); t = TSEL; t->p[P_VOICE] = v ? V_MONO : V_POLY; t->p[P_CHRD] = 0; t->p[P_VOIC] = 2; t->p[P_SCALE] = 1;
                 track_defaults_steps(t); go_home(); frame();
                 song.rec = 1; song.playing = 1; t->seq_idx = 3; t->seq_pos = 0;
                 fm1_in.notes = 1u << KEY[j]; keyboard_block();
@@ -4284,7 +4281,7 @@ static int test_bughunt_ui2(void)
                 song.rec = 0; song.playing = 0;
                 ok &= r.n == e.n && !memcmp(r.note, e.note, e.n);
             }
-        bad += check("STEP entry with CHRD: POLY the chord, MONO its root, as live recording writes", ok);
+        bad += check("STEP entry with POLY 3: POLY the chord, MONO its root, as live recording writes", ok);
     }
     {   /* 3. MIXER ((Skiff U3, N1) six strips): the selected track's strip a band of its colour, all on it INK; the knob
          * just turned lights its card */
@@ -4678,16 +4675,12 @@ static int test_play_leds(void)
     song.octave = 1;
     ok &= play_leds() == 0u;                           /* (C4 and E4 below the keys an octave up) */
     song.octave = 0;
-    t->p[P_TRANS] = 2;
-    ok &= play_leds() == (1u << 5 | 1u << 9);
-    t->p[P_TRANS] = 0;
-    bad += check("the keys follow the octave and TRN; notes off the keyboard are not shown", ok);
-    t->p[P_QUANT] = 1;                                 /* SNAP in C major: C#4 rounds down to C4 too */
-    t->p[P_SCALE] = 1;
+    bad += check("the keys follow the octave; notes off the keyboard are not shown", ok);
+    t->p[P_SCALE] = 1;                                 /* SCALE on (C major): C#4 is silent, only C4 lights */
     t->p[P_ROOT] = 0;
-    ok = kb_map(t, 8) == 60u && play_leds() == (1u << 7 | 1u << 11);
-    t->p[P_QUANT] = t->p[P_SCALE] = 0;
-    bad += check("QNT SNAP: only the key of the note itself lights, not the keys rounding onto it", ok);
+    ok = kb_map(t, 8) == KB_SILENT && kb_map(t, 7) == 60u && play_leds() == (1u << 7 | 1u << 11);
+    t->p[P_SCALE] = 0;
+    bad += check("SCALE on: a key outside it is silent, only the key of the note itself lights", ok);
     t->arp_note = 65;
     bad += check("the ARP's note lights its key too", play_leds() == (1u << 7 | 1u << 11 | 1u << 12));
     t->arp_note = 0;
@@ -4838,14 +4831,13 @@ static int test_midi_leds(void)
     usb_note(0, 100, 0);
     usb_note(0, 40, 0);
     bad += check("  the keys follow the octave; notes off the keyboard are not shown", ok);
-    trk[0].p[P_QUANT] = 1;                             /* SNAP in C major: C#4 rounds down to C4 too */
-    trk[0].p[P_SCALE] = 1;
+    trk[0].p[P_SCALE] = 1;                             /* C major: C#4 is silent */
     trk[0].p[P_ROOT] = 0;
     usb_note(0, 60, 100);
-    ok = kb_map(&trk[0], 8) == 60u && key_leds(0) == 1u << 7;
+    ok = kb_map(&trk[0], 8) == KB_SILENT && key_leds(0) == 1u << 7;
     usb_note(0, 60, 0);
-    trk[0].p[P_QUANT] = trk[0].p[P_SCALE] = 0;
-    bad += check("  QNT SNAP: only the lowest key giving the note lights", ok && key_leds(0) == 0u);
+    trk[0].p[P_SCALE] = 0;
+    bad += check("  SCALE on: the key of the note lights", ok && key_leds(0) == 0u);
     midi_event(0xB0, 0, 64, 127);                      /* the pedal down: a released note still sounds */
     usb_note(0, 65, 100);
     usb_note(0, 65, 0);
@@ -5518,25 +5510,14 @@ static int test_scale_leds(void)
     ok = (sc >> 1 & 1u) && (sc >> 8 & 1u) && !(sc & 1u) && !(sc >> 7 & 1u) && root == (1u << 9 | 1u << 21) &&
          __builtin_popcount(sc) == 16;
     t->p[P_ROOT] = 0;
-    t->p[P_TRANS] = 2;                                  /* C major, TRN +2: F3 plays G3 (in), A#3 plays C4 (the root) */
+    bad += check("#127 the keys as they play: ROOT D", ok);
+    t->p[P_SCALE] = 0;                                  /* OFF: every key, the C keys brighter */
     sc = scale_leds(&root);
-    ok &= (sc & 1u) && !(sc >> 1 & 1u) && root == (1u << 5 | 1u << 17);
-    t->p[P_TRANS] = 0;
-    bad += check("#127 the keys as they play: ROOT D, TRN +2", ok);
-    t->p[P_QUANT] = QN_SNAP;                            /* SNAP: the keys' own notes (the others round down) */
+    ok = sc == ALL && root == C_KEYS;
+    t->p[P_SCALE] = 1;                                  /* C major: the white keys */
     sc = scale_leds(&root);
-    ok = sc == white && root == C_KEYS;
-    t->p[P_QUANT] = QN_WHITE;                           /* WHITE, PEN: every white key; a root every 5 white keys */
-    t->p[P_SCALE] = 5;
-    sc = scale_leds(&root);
-    ok &= sc == white && root == (1u << 7 | 1u << 16 | 1u << 24);
-    ui_leds();
-    ok &= lit_keys(fm1_led_dim) == white && lit_keys(fm1_led_mid) == root;
-    t->p[P_QUANT] = QN_OFF;
-    t->p[P_SCALE] = 0;                                  /* CHR: every key, the C keys brighter */
-    sc = scale_leds(&root);
-    ok &= sc == ALL && root == C_KEYS;
-    bad += check("#127 QNT SNAP: the keys of the scale; QNT WHITE: all the white keys, its roots; CHR: every key", ok);
+    ok &= sc == white && root == C_KEYS;
+    bad += check("#127 SCALE OFF: every key, its roots; SCALE C major: the white keys", ok);
     t->p[P_SCALE] = 1;
     ui.layer = LAYER_SCL;                               /* a layer: its own map, no scale glow under it */
     ui_leds();
@@ -5564,52 +5545,6 @@ static int test_scale_leds(void)
     settings_leds = LEDS_DIM;
     led_pos_init();
     ui_power_on();
-    return bad;
-}
-
-/* #37: QNT SEQ on the SCL page: the keys as SNAP, the sequence snapped as it plays, saved with the project */
-static int test_seq_quant(void)
-{
-    int bad = 0, ok;
-    track_t *t = &trk[0];
-    char val[16];
-    const char *unit = 0;
-    ui_power_on();
-    sel_set(0);
-    open_family(FAM_SCL);
-    frame();
-    ok = cur_page()->id[2] == P_QUANT && t->p[P_QUANT] == 0;
-    turn(EN_K3, 10);
-    param_format(&TP[P_QUANT], t->p[P_QUANT], val, &unit);
-    ok &= t->p[P_QUANT] == QN_SOLO && str_eq(val, "SOLO");   /* ((2.1, #74) SOLO appended) */
-    t->p[P_QUANT] = 4;
-    param_format(&TP[P_QUANT], t->p[P_QUANT], val, &unit);
-    ok &= str_eq(val, "SEQ+T");                         /* ((1.3) SEQ+T appended) */
-    t->p[P_QUANT] = 3;
-    param_format(&TP[P_QUANT], t->p[P_QUANT], val, &unit);
-    bad += check("SCL KNOB 3 QNT: OFF SNAP WHITE SEQ SEQ+T SOLO, SOLO last (default OFF)", ok && str_eq(val, "SEQ"));
-    t->p[P_SCALE] = 1;
-    t->p[P_ROOT] = 0;
-    ok = kb_map(t, 8) == 60u && kb_map(t, 7) == 60u;   /* C#4 key -> C4, as SNAP */
-    t->step[0] = (step_t){.note = {61, 66}, .n = 2, .time = ST_NOTE};
-    t->seq_active = 1;
-    seq_start();
-    events_block(CTL);
-    ok &= t->seq_n == 2u && t->seq_notes[0] == 60u && t->seq_notes[1] == 65u && t->step[0].note[0] == 61u &&
-          t->step[0].note[1] == 66u;
-    transport_req = 2;
-    events_block(CTL);
-    bad += check("QNT SEQ: the keys snap as SNAP; C#4 F#4 of a step play C4 F4 in C major, the step keeps C#4 F#4", ok);
-    t->p[P_QUANT] = QN_SOLO;
-    project_save(1);
-    t->p[P_QUANT] = 0;
-    project_load(1);
-    bad += check("(2.1, #74) QNT SOLO saved and loaded with the project", trk[0].p[P_QUANT] == QN_SOLO);
-    trk[0].p[P_QUANT] = 3;
-    project_save(1);
-    trk[0].p[P_QUANT] = 0;
-    project_load(1);
-    bad += check("QNT SEQ saved and loaded with the project", trk[0].p[P_QUANT] == 3);
     return bad;
 }
 
@@ -6779,116 +6714,6 @@ static int test_kbd_hold(void)
     TSEL->p[P_AHOLD] = 0;
     sel_set(0);
     t->p[P_AHOLD] = 0;
-    return bad;
-}
-
-/* (2.1, #74) QNT SOLO: chords on the white keys, a tune on the black. KBD HOLD holds the white keys' chord, not a black
- * key, and a black key pressed (or down) doesn't start a new chord; with the ARP on the black keys sound directly (and
- * are recorded so) while the white keys' chords go into it, a note both play kept apart; SCALE LEDS light the black keys,
- * their roots too; step entry writes a black key's note alone */
-static int solo_on(const track_t *t, uint32_t note)   /* a voice of t holds note */
-{
-    uint32_t i;
-    for (i = 0; i < NVOICE; i++)
-        if (t->v[i].gate && t->v[i].note == note)
-            return 1;
-    return 0;
-}
-static int test_solo(void)
-{
-    enum { C4 = 7, D_4 = 10, F4 = 12, F_4 = 13 };     /* keys: D#4 plays D4, F#4 E4 (C major) */
-    const uint32_t D = 62u + 12u * SOLO_OCT, E = 64u + 12u * SOLO_OCT, CW = C4 + 12u * SOLO_OCT;
-    int bad = 0, ok;
-    uint32_t root, sc, i, was, passed;
-    track_t *t;
-    ui_power_on();
-    t = TSEL;
-    t->p[P_VOICE] = V_POLY;                                       /* (T1's first sound: LEGATO) */
-    t->p[P_SCALE] = 1;                                            /* C major */
-    t->p[P_ROOT] = 0;
-    t->p[P_QUANT] = QN_SOLO;
-    t->p[P_CHRD] = CH_DIA3;
-    t->p[P_AMODE] = 0;
-    t->p[P_AHOLD] = 1;                                            /* KBD HOLD */
-    key_down(C4); key_up(C4);
-    key_down(D_4);
-    ok = gates() == 4u && solo_on(t, 60) && solo_on(t, 64) && solo_on(t, 67) && solo_on(t, D);
-    key_up(D_4);
-    events_block(CTL);                                            /* (kb_sol_up: a block on) */
-    ok &= gates() == 3u && !solo_on(t, D) && !kb_ped[D_4] && kb_ped[C4];
-    bad += check("#74 SOLO, KBD HOLD: a black key plays over the chord held, which goes on; let go, it ends (not held)", ok);
-    key_down(D_4);
-    key_down(F4);                                                 /* a black key down: still a new chord */
-    ok = gates() == 4u && !solo_on(t, 60) && !solo_on(t, 64) && solo_on(t, 65) && solo_on(t, 69) && solo_on(t, 72) &&
-         solo_on(t, D);
-    key_up(F4); key_up(D_4);
-    events_block(CTL);
-    ok &= gates() == 3u && solo_on(t, 65) && !solo_on(t, D);
-    bad += check("  a white key pressed while a black key is down starts a new chord (the black key's isn't one)", ok);
-    t->p[P_AHOLD] = 0;
-    events_block(CTL);
-
-    t->p[P_AMODE] = AM_UP;                                        /* the ARP on */
-    key_down(CW);                                                 /* (its chord has the black key's E) */
-    key_down(F_4);
-    ok = t->nheld == 3u && t->arp_phys == 3u && gates() == 1u && solo_on(t, E);
-    key_up(F_4);
-    ok &= t->nheld == 3u && t->arp_phys == 3u && !gates();
-    key_down(F_4);
-    for (i = 0, was = passed = 0; i < 3000u && !passed; i++) {   /* the ARP plays E and goes on: the key's E with it */
-        events_block(CTL);
-        ok &= solo_on(t, E);
-        was |= t->arp_note == E;
-        passed = was && t->arp_note && t->arp_note != E;
-    }
-    ok &= passed;
-    key_up(CW);                                                   /* the white key first: nothing left in the ARP */
-    ok &= !t->nheld && !t->arp_phys && solo_on(t, E);
-    key_up(F_4);
-    events_block(CTL);
-    ok &= !gates() && !t->nheld;
-    bad += check("  the ARP on: a black key sounds at once, not into it; the white key's chord goes into it; the ARP "
-                 "playing the black key's note leaves it sounding; either let go first, nothing left", ok);
-    track_defaults_steps(t);
-    t->p[P_SLEN] = 16;
-    song.rec = 1u << song.sel;                                    /* recording, the ARP on */
-    song.playing = 1;
-    t->seq_idx = 0;
-    t->seq_pos = 0;
-    key_down(D_4);
-    key_up(D_4);
-    song.playing = 0;
-    song.rec = 0;
-    t->p[P_AMODE] = 0;
-    events_block(CTL);
-    bad += check("  recording with the ARP on: a black key's note goes into the step as played",
-                 t->step[0].n == 1u && t->step[0].note[0] == D);
-
-    menu_put(MI_SCLLED, 1);
-    sc = scale_leds(&root);
-    ok = sc == 0x7FFFFFFu && root == (1u << C4 | 1u << 19 | 1u << 8 | 1u << 25);   /* C4 C5; C#4 F#5 */
-    t->p[P_SCALE] = 5;                                            /* PEN: a root every 5 keys of a colour */
-    sc = scale_leds(&root);
-    ok &= sc == 0x7FFFFFFu && root == (1u << C4 | 1u << 16 | 1u << 24 | 1u << 8 | 1u << 20);
-    t->p[P_SCALE] = 1;
-    menu_put(MI_SCLLED, 0);
-    ui_rec_prefs = 0;
-    bad += check("  SCALE LEDS: every key (the black ones walk the scale too), the black keys' roots too", ok);
-
-    track_defaults_steps(t);
-    go_page(GR_ROLL); frame();
-    cursor_set(0);
-    song.rec = 1u << song.sel;                                    /* (#133: armed, stopped: step entry) */
-    key_down(D_4); frame();
-    key_up(D_4); frame();
-    key_down(C4); frame();
-    key_up(C4); frame();
-    song.rec = 0;
-    bad += check("  step entry, CHRD on: a black key writes its note alone, a white key its chord",
-                 t->step[0].n == 1u && t->step[0].note[0] == D && t->step[1].n == 3u && t->step[1].note[0] == 60u &&
-                 t->step[1].note[1] == 64u && t->step[1].note[2] == 67u && ui.cursor == 2u);
-    t->p[P_QUANT] = QN_OFF;
-    t->p[P_CHRD] = CH_OFF;
     return bad;
 }
 
@@ -10187,7 +10012,6 @@ int main(void)
     bad += test_div_order();
     bad += test_head_oct();
     bad += test_kbd_hold();
-    bad += test_solo();
     bad += test_knob_accel();
     bad += test_usb_level();
     bad += test_click_menu();
@@ -10229,7 +10053,6 @@ int main(void)
     bad += test_play_leds();
     bad += test_cursor_step_leds();
     bad += test_midi_leds();
-    bad += test_seq_quant();
     bad += test_idle_glow();
     bad += test_breath();
     bad += test_step_leds();

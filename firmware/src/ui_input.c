@@ -306,7 +306,7 @@ static uint32_t scale_leds(uint32_t *root)
 {
     const track_t *t = TSEL;
     const engine_t *e = ENGINES[eng_idx(t->eng_req)];
-    uint32_t k, m = 0, r = 0, mask = scale_mask(t), note;
+    uint32_t k, m = 0, r = 0, mask = scale_mask(t);
     int32_t pc;
     *root = 0;
     if (!(ui_rec_prefs & (PREF_SCALE_LEDS >> 8)))
@@ -314,13 +314,7 @@ static uint32_t scale_leds(uint32_t *root)
     for (k = 0; k < 27u; k++) {
         if (e->keys && e->keys(t, k) >= 0)
             continue;
-        if (t->p[P_QUANT] == QN_WHITE || t->p[P_QUANT] == QN_SOLO) {
-            if ((note = kb_map(t, k)) > 127u)
-                continue;                               /* (a black key: silent) */
-            pc = (int32_t)note - t->p[P_TRANS];         /* (WHITE walks the scale before TRN) */
-        } else {
-            pc = 53 + (int32_t)k + t->p[P_TRANS];
-        }
+        pc = 53 + (int32_t)k + 12 * song.octave;                /* (the keys are chromatic; SEL redesign) */
         pc = ((pc - t->p[P_ROOT]) % 12 + 12) % 12;
         m |= ((mask >> pc) & 1u) << k;
         r |= (uint32_t)(pc == 0) << k;

@@ -13,24 +13,24 @@
  * held length as TIE steps (rec_note, rec_hold, rec_release). With the ARP on, the notes the arp
  * plays are recorded, not the keys held (what plays back is what was heard). A key or MIDI note plays a
  * chord when the track's CHRD is on (chord.c): its notes go through the same input as so many keys. */
+/* (SEL redesign) the scales of the Freaque Step Sequencer. 0 = OFF: every key plays (no scale). Any other: only the
+ * notes of the scale (relative to ROOT = KEY) play; the other keys are silent and are not stepped in */
+#define B(n) (1u << (n))
 static const uint16_t SCALE_MASK[] = {
-    0xFFF,                                   /* CHR */
-    (1 << 0) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 11),   /* MAJ */
-    (1 << 0) | (1 << 2) | (1 << 3) | (1 << 5) | (1 << 7) | (1 << 8) | (1 << 10),   /* MIN */
-    (1 << 0) | (1 << 2) | (1 << 3) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 10),   /* DOR */
-    (1 << 0) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 10),   /* MIX */
-    (1 << 0) | (1 << 2) | (1 << 4) | (1 << 7) | (1 << 9),                          /* PEN */
-    (1 << 0) | (1 << 3) | (1 << 5) | (1 << 7) | (1 << 10),                         /* MPEN */
-    (1 << 0) | (1 << 2) | (1 << 3) | (1 << 5) | (1 << 7) | (1 << 8) | (1 << 11),   /* HARM */
-    (1 << 0) | (1 << 1) | (1 << 3) | (1 << 5) | (1 << 7) | (1 << 8) | (1 << 10),   /* PHRY */
-    (1 << 0) | (1 << 2) | (1 << 4) | (1 << 6) | (1 << 7) | (1 << 9) | (1 << 11),   /* LYD */
-    (1 << 0) | (1 << 1) | (1 << 3) | (1 << 5) | (1 << 6) | (1 << 8) | (1 << 10),   /* LOC */
-    (1 << 0) | (1 << 2) | (1 << 3) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 11),   /* MEL (ascending) */
-    (1 << 0) | (1 << 3) | (1 << 5) | (1 << 6) | (1 << 7) | (1 << 10),              /* BLUES (minor) */
-    (1 << 0) | (1 << 2) | (1 << 4) | (1 << 6) | (1 << 8) | (1 << 10),              /* WHOLE */
-    (1 << 0) | (1 << 1) | (1 << 3) | (1 << 4) | (1 << 6) | (1 << 7) | (1 << 9) | (1 << 10), /* DIMHW */
-    (1 << 0) | (1 << 2) | (1 << 3) | (1 << 5) | (1 << 6) | (1 << 8) | (1 << 9) | (1 << 11), /* DIMWH */
+    0xFFF,                                                                    /* OFF */
+    B(0) | B(2) | B(4) | B(5) | B(7) | B(9) | B(11),                          /* MAJOR */
+    B(0) | B(2) | B(3) | B(5) | B(7) | B(8) | B(10),                          /* NATURAL MINOR */
+    B(0) | B(2) | B(3) | B(5) | B(7) | B(8) | B(11),                          /* HARMONIC MINOR */
+    B(0) | B(2) | B(3) | B(5) | B(7) | B(9) | B(11),                          /* MELODIC MINOR */
+    B(0) | B(2) | B(4) | B(7) | B(9),                                         /* MAJOR PENTATONIC */
+    B(0) | B(3) | B(5) | B(7) | B(10),                                        /* MINOR PENTATONIC */
+    B(0) | B(3) | B(5) | B(6) | B(7) | B(10),                                 /* BLUES */
+    B(0) | B(1) | B(3) | B(5) | B(7) | B(8) | B(10),                          /* PHRYGIAN */
+    B(0) | B(2) | B(4) | B(6) | B(7) | B(9) | B(11),                          /* LYDIAN */
+    B(0) | B(2) | B(4) | B(5) | B(7) | B(9) | B(10),                          /* MIXOLYDIAN */
+    B(0) | B(1) | B(3) | B(5) | B(6) | B(8) | B(10),                          /* LOCRIAN */
 };
+#undef B
 
 #define KB_SILENT 255u
 static uint32_t kb_prev;
@@ -226,25 +226,14 @@ static __attribute__((noinline)) int32_t kb_degree(const track_t *t, int32_t deg
     return 60 + t->p[P_ROOT] + 12 * wo + (int32_t)i;
 }
 
-/* key k's note with the octave buttons at oct: QNT, ROOT, SCALE, TRN (KB_SILENT: a black key under WHITE). The keys
- * (kb_map) and the arp's latched keys (arp_list: as the keys play now, the octave they were pressed in) */
+/* key k's note with the octave buttons at oct: the keys are chromatic (F3 = 53). ROOT is the scale's key. With a SCALE
+ * on, a key outside it is silent (KB_SILENT: not played, not stepped in). (SEL redesign: QUANT and TRANSP are gone) */
 static uint32_t kb_pitch(const track_t *t, uint32_t k, int32_t oct)
 {
-    static const int8_t PLACE[12] = {0, 0, 1, 1, 2, 3, 2, 4, 3, 5, 4, 6};   /* among the keys of its colour from C */
-    int32_t n = 53 + (int32_t)k, q = t->p[P_QUANT];
-    if (q == QN_SNAP || q == QN_SEQ || q == QN_SEQT)    /* SNAP (and SEQ, SEQ+T): every key, rounded down */
-        return (uint32_t)clamp(scale_snap(t, n + 12 * oct + t->p[P_TRANS]), 0, 127);
-    if (q == QN_WHITE || q == QN_SOLO) {
-        /* WHITE: C4 is the root, the white keys walk the scale (below C4 too), the black keys are silent. (2.1, #74)
-         * SOLO: the white keys as WHITE; the black keys walk it too, five an octave, C#4 the root (SOLO_OCT up) */
-        if (!key_black(k))
-            n = kb_degree(t, PLACE[n % 12] + (n / 12 - 5) * 7);
-        else if (q == QN_SOLO)
-            n = kb_degree(t, PLACE[n % 12] + (n / 12 - 5) * 5) + 12 * SOLO_OCT;
-        else
-            return KB_SILENT;
-    }
-    return (uint32_t)clamp(n + 12 * oct + t->p[P_TRANS], 0, 127);
+    int32_t n = 53 + (int32_t)k + 12 * oct;
+    if (t->p[P_SCALE] && !((scale_mask(t) >> (uint32_t)((n - t->p[P_ROOT] + 120) % 12)) & 1u))
+        return KB_SILENT;
+    return (uint32_t)clamp(n, 0, 127);
 }
 
 static uint32_t kb_map(const track_t *t, uint32_t k)
@@ -257,7 +246,9 @@ static uint32_t kb_map(const track_t *t, uint32_t k)
  * ARP, held by the SMK's pedal only (not KBD HOLD). Not where the engine maps the keys itself */
 static int kb_solo(const track_t *t, uint32_t k)
 {
-    return t->p[P_QUANT] == QN_SOLO && key_black(k) && kb_engine(t, k) < 0;
+    (void)t;
+    (void)k;
+    return 0;                                    /* (SEL redesign: no SOLO keys) */
 }
 
 #include "chord.c"
@@ -1463,8 +1454,8 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
      * or another engine that maps the keys itself. (1.3, from Felucca 1.5.6) SEQ+T: moved by TRN first, as the keys
      * are. seq_notes keeps the notes that sound: their note-offs match */
     const engine_t *e = ENGINES[eng_idx(t->eng_req)];
-    uint32_t qseq = (t->p[P_QUANT] == QN_SEQ || t->p[P_QUANT] == QN_SEQT) && !(e->keys && e->keys(t, 0) >= 0);
-    int32_t qtrn = qseq && t->p[P_QUANT] == QN_SEQT ? t->p[P_TRANS] : 0;
+    uint32_t qseq = 0;                           /* (SEL redesign: the sequenced notes are not snapped) */
+    int32_t qtrn = 0;
     if (!(skip & SEQ_REP)) {
         t->rat_left = 0;
         if ((skip & SEQ_MISS) ||

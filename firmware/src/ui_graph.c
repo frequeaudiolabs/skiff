@@ -809,8 +809,8 @@ static void graph_chord(const track_t *t, uint16_t c)
     uint16_t mask;
     char b[12];
     const char *cap = "LAST";
-    if (!t->p[P_CHRD]) {
-        panel_note("CHORD KEYS OFF", "[K1] DIA3: IN-KEY CHORDS", 0);   /* (the title says what they are) */
+    if (POLY_OF(t) < 2u) {
+        panel_note("CHORD OFF: POLY 1", "[K4] POLY 2..4: CHORDS", 0);   /* (the title says what they are) */
         return;
     }
     if (chord_kit(t)) {

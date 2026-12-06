@@ -10,16 +10,17 @@ static const char *const N_DIV[] = {"1/4", "1/8", "1/16", "1/32", "8T", "16T", "
  * LFO SYNC keep N_DIV's ten (fx.c delay_samples) */
 static const char *const N_DTIME[] = {"1/4", "1/8", "1/16", "1/32", "8T", "16T", "1/2", "1/1", "2BAR", "4BAR",
                                       "1/8D", "1/16D", "1/4D"};
-static const char *const N_SCALE[] = {"CHR", "MAJ", "MIN", "DOR", "MIX", "PEN", "MPEN", "HARM",
-                                    "PHRY", "LYD", "LOC", "MEL", "BLUES", "WHOLE", "DIMHW", "DIMWH"};
+/* (SEL redesign) the Freaque Step Sequencer's scales; OFF = no scale (every key plays) */
+static const char *const N_SCALE[] = {"OFF",     "MAJOR",   "N.MINOR", "H.MINOR", "M.MINOR", "MAJ.PEN",
+                                    "MIN.PEN", "BLUES",   "PHRYG",   "LYDIAN",  "MIXOLY",  "LOCRIAN"};
 static const char *const N_ONOFF[] = {"OFF", "ON"};
 /* seq.c kb_map; 1 = SNAP (stored projects: the former ON); 3 = SEQ: SNAP, and the sequencer's notes snap too as
  * they play (seq.c seq_step; the steps keep what was written). Append-only: older projects hold 0..2. (2.1, #74) SOLO:
  * the white keys as WHITE, the black keys single notes of the scale (seq.c kb_pitch, kb_solo) */
 static const char *const N_QUANT[] = {"OFF", "SNAP", "WHITE", "SEQ", "SEQ+T", "SOLO"};   /* ((1.3) SEQ+T appended) */
-/* chord keys (chord.c): OFF, the diatonic triad / seventh of the track's ROOT and SCALE on the key, fixed shapes */
-static const char *const N_CHRD[] = {"OFF", "DIA3", "DIA7", "MAJ", "MIN", "DOM7", "MAJ7", "MIN7", "SUS4", "POW"};
-static const char *const N_VOIC[] = {"CLOSE", "OPEN", "INV1", "INV2", "+OCT"};   /* VC_CLOSE .. VC_BASS */
+/* chord keys (chord.c): the chord's type (the Freaque Step Sequencer's); POLY 1 = no chord */
+static const char *const N_CHRD[] = {"MAJ", "MIN", "7TH", "MJ7", "MN7", "6TH", "SS4", "DIM", "AUG", "AD9"};
+static const char *const N_VOIC[] = {"1", "2", "3", "4"};   /* POLY: the notes a key plays (P_VOIC = POLY - 1) */
 static const char *const N_VOICE[] = {"POLY", "MONO", "LEG", "UNI"};   /* V_POLY .. V_UNISON */
 static const char *const N_GLMODE[] = {"RATE", "TIME"};
 static const char *const N_PRIO[] = {"LAST", "LOW", "HIGH"};
@@ -122,7 +123,7 @@ static const param_desc_t TP[P_COUNT] = {
     [P_APROB] = PD("CHANCE", F_PCT, 0, 127, 127),
     [P_AHOLD] = PE("HOLD", N_ONOFF, 0),
     [P_AORDER] = PE("ORDER", N_ORDER, 0),
-    [P_ROOT] = PD("ROOT", F_NOTE, 0, 11, 0),
+    [P_ROOT] = PD("KEY", F_NOTE, 0, 11, 0),
     [P_SCALE] = PE("SCALE", N_SCALE, 0),
     [P_QUANT] = PE("QUANTIZE", N_QUANT, 0),
     [P_TRANS] = PD("TRANSP", F_SEMI, -24, 24, 0),
@@ -161,7 +162,7 @@ static const param_desc_t TP[P_COUNT] = {
     FMOP(1), FMOP(2), FMOP(3), FMOP(4),
 #undef FMOP
     [P_CHRD] = PE("CHORD", N_CHRD, 0),
-    [P_VOIC] = PE("VOICING", N_VOIC, 0),
+    [P_VOIC] = PE("POLY", N_VOIC, 0),
 /* the DRUM engine's lane levels (eng_drum.c, #97): 100 % = the kit as designed (the sound before 1.1) */
 #define LANE(k, l) [P_LN0 + (k)] = PD(l, F_PCT, 0, 127, 127)
     LANE(0, "KICK"), LANE(1, "SNARE"), LANE(2, "CLAP"), LANE(3, "CL HAT"),
@@ -589,10 +590,8 @@ static const page_t PAGES[] = {
     {"DUCK", FAM_FX, SC_TRACK, GR_DUCK, {P_DKSRC, P_DKAMT, P_DKREL, 0xFF}},   /* (Skiff) ducking (duck.c) */
     {"EQ", FAM_FX, SC_TRACK, GR_NONE, {P_EQLO, P_EQMID, P_EQHI, P_EQFRQ}},      /* (songs EQ) eq.c */
     {"SPACE", FAM_FX, SC_TRACK, GR_NONE, {P_SPSRC, P_SPAMT, P_SPREL, P_SPSENS}},
-    {"SCALE", FAM_SCL, SC_TRACK, GR_SCALE, {P_ROOT, P_SCALE, P_QUANT, P_TRANS}},   /* ((#8) was SCL) */
-    {"CHORD", FAM_SCL, SC_TRACK, GR_CHORD, {P_CHRD, P_VOIC, P_STRUM, P_SDIR}},   /* SEL again: the chord keys (chord.c);
-                                                                          * (2.5) STRUM, its DIR (voice.c) */
-    {"FOLLOW", FAM_SCL, SC_TRACK, GR_FOLLOW, {P_FOLLOW, P_FMODE, P_FNOTE, 0xFF}},   /* (2.1) again: the chord follow */
+    {"SCALE", FAM_SCL, SC_TRACK, GR_SCALE, {P_ROOT, P_SCALE, P_CHRD, P_VOIC}},   /* (SEL redesign) the one SEL page: KEY, SCALE,
+                                                                          * CHORD, POLY (chord.c, seq.c kb_pitch) */
     {"EDIT 1", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E0, P_E1, P_E2, P_E3}},
     {"EDIT 2", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_E7}},
     {"OPERATOR", FAM_EDIT, SC_TRACK, GR_FMOP, {0xFF, 0xFF, 0xFF, 0xFF}},   /* (FM6 LAB) FM6 only: an operator's values */
