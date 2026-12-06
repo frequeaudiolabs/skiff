@@ -195,9 +195,9 @@ int main(void)
     reset();
     trk[0].step[0] = (step_t){{60}, 1, ST_NOTE, 0, 96, 0, 0};
     bad += check("LIST captures the runtime: 29 objects (id 8 empty, id 9 the FM6 patches, (Skiff) 16..31 the pattern "
-                 "bank), runtime 2560 B ((2.0) SKF4, six tracks), the tracks' patterns written first",
+                 "bank), runtime 3072 B ((2.0) SKF4, six tracks), the tracks' patterns written first",
                  list(0, &len, &crc) == 0 && rep[2] == 29u && rep[3 + 10u * 11u] == 16u && rep[3 + 25u * 11u] == 31u &&
-                 len == PROJ_SKF->size && len == 2560u && crc == st_crc32(ED_BK_RAW, len) &&
+                 len == PROJ_SKF->size && len == 3072u && crc == st_crc32(ED_BK_RAW, len) &&
                  bank_used(0, 0) && keep_waiting() == 0u);
     bad += check("an empty project slot lists as length 0", list(2, &len, &crc) == 0 && len == 0);
     bad += check("GET of the runtime copy", get(0, 0, 64) == 0);
@@ -316,9 +316,9 @@ int main(void)
     project_capture(&proj_scratch);
     proj_pack2(&st, &proj_scratch, PROJ_SKF);
     bad += check("(2.0) an SKF4 project restores into slot 3 (flash and RAM)",
-                 put_all(4, &st, PROJ_STORE4, st_crc32(&st, PROJ_STORE4)) == 0 && project_used(2) &&
-                 !memcmp(&proj_slot[2], &st, PROJ_STORE4) &&
-                 st_load(OBJ_PROJECT0 + 2, &proj_wire, sizeof proj_wire) == (int)PROJ_STORE4);
+                 put_all(4, &st, PROJ_STORE5, st_crc32(&st, PROJ_STORE5)) == 0 && project_used(2) &&
+                 !memcmp(&proj_slot[2], &st, PROJ_STORE5) &&
+                 st_load(OBJ_PROJECT0 + 2, &proj_wire, sizeof proj_wire) == (int)PROJ_STORE5);
     {   /* (D3) a slot's project of before (SKF1; the editor's Restore converts one first, and keeps one it couldn't: the
          * archive's patterns full): kept as it is, OLD FORMAT; a damaged one refused (2), the slot as it was. One in flash
          * (a command-line install's) the same after a power cycle; a backup takes its bytes as flash keeps them */

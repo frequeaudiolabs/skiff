@@ -68,6 +68,7 @@ _Static_assert(NTRK <= 8 && NPART < VOICES_1CORE && VOICES_2CORE <= NVOICE * NPA
 #define ENGI_DIGITAL 1u          /* reserved without FELUCCA_FM4: never selectable (eng_ok), its sounds load as FM6 */
 #define ENGI_SLICE 13u           /* (Skiff) engine 13 is SLICE with FELUCCA_SLICE, else JUN6 (the same number: no new engine, no format change) */
 #define ENGI_JUN6 13u
+#define NXSLOT 52u                   /* the engine slots P_X0.. (13 pages of four) */
 #define FELUCCA_JUN6 (!FELUCCA_SLICE)
 #define NENG_SHOWN (NENGINES - !FELUCCA_FM4)   /* the engines one can pick: PRESETS, the EDIT layer,
                                                 * the editor, in the display order of engines.c ENGINE_ORDER */
@@ -140,12 +141,13 @@ enum {                          /* per-track parameters */
                                                 * value); stored ids 148..151 */
     P_SPSRC, P_SPAMT, P_SPREL, P_SPSENS,       /* (songs EQ, eq.c) SPACE: under that track's sound, the bands it fills taken out of
                                                 * this one (BY as DUCK's, AMOUNT, RELEASE, SENS); stored ids 152..155 */
-    P_J6_WAVE, P_J6_RANGE, P_J6_SUB, P_J6_NOISE,   /* (Skiff, JUN6: eng_jun6.c) the JUNO-106's panel as the track's own values: the oscillator, */
-    P_J6_PWM, P_J6_PWMS, P_J6_HPF,             /* its pulse width and the high-pass filter, */
-    P_J6_CUT, P_J6_RES, P_J6_ENV, P_J6_KEY,    /* the filter, */
-    P_J6_RATE, P_J6_DELAY, P_J6_VIB, P_J6_VLFO,   /* the LFO and its two depths, */
-    P_J6_ATK, P_J6_DEC, P_J6_SUS, P_J6_REL,    /* the envelope, */
-    P_J6_VCA, P_J6_LEVEL, P_J6_POL,            /* the amplifier and the envelope's direction; stored ids 156..177 (P_* + 8) */
+    /* (Skiff) the engine's own values beyond EDIT: NXSLOT slots, named and ranged by the engine (engine_t xedit; the JUN6's panel, the
+     * PRO5's; a track holds, a project, an automation lane, a user preset stores them like any value). Stored ids 156..207
+     * (P_* + 8, as every value before P_E0 since 2.1). A slot an engine does not name is dead: range 0, params.c xdesc */
+    P_X0, P_X1, P_X2, P_X3, P_X4, P_X5, P_X6, P_X7, P_X8, P_X9, P_X10, P_X11, P_X12, P_X13, P_X14, P_X15, P_X16,
+    P_X17, P_X18, P_X19, P_X20, P_X21, P_X22, P_X23, P_X24, P_X25, P_X26, P_X27, P_X28, P_X29, P_X30, P_X31, P_X32,
+    P_X33, P_X34, P_X35, P_X36, P_X37, P_X38, P_X39, P_X40, P_X41, P_X42, P_X43, P_X44, P_X45, P_X46, P_X47, P_X48,
+    P_X49, P_X50, P_X51,
     P_E0, P_E1, P_E2, P_E3, P_E4, P_E5, P_E6, P_E7,
     P_COUNT
 };
@@ -193,6 +195,7 @@ static void params_by_count(int16_t *out, const int16_t *in, uint32_t np, const 
 #define SID_COUNT ((uint32_t)P_COUNT)          /* the SIDs this firmware knows: 0 .. SID_COUNT - 1 */
 #define GSID_COUNT ((uint32_t)G_COUNT)
 #define SID_E0 127u                            /* the engine values' first SID (P_E0 before #36): frozen */
+_Static_assert(P_X0 + NXSLOT == P_E0, "the engine slots end where EDIT's begin");
 _Static_assert(P_LPAN0 == SID_E0 && P_COUNT == P_E0 + 8u, "sid_p: the lane pans and those after them, then E0..E7");
 static uint32_t sid_p(uint32_t sid)            /* P_COUNT: not one of ours */
 {
@@ -384,6 +387,11 @@ typedef struct {                 /* an engine (engines.c ENGINES[]; the eng_*.c 
     /* optional (Skiff, JUN6): preset pi's values that are not in preset_t (the engine's own patch) into p, after the
      * preset's own (ui.c preset_fill: a sound load, a scene's sound) */
     void (*seed)(int16_t *p, uint32_t pi);
+    /* optional (Skiff): the engine's slots P_X0..: nx descriptors (a slot past nx is dead), their pages' titles (four slots a
+     * page, (nx + 3) / 4 titles; params.c track_desc, ui.c page_visible) */
+    const param_desc_t *xedit;
+    const char *const *xtitle;
+    uint8_t nx;
 } engine_t;
 
 /* ------------------------------------------------- tracks, the song --- */

@@ -682,13 +682,10 @@ static int page_visible(uint32_t i)
     if (PAGES[i].graph == GR_SLICES)
         return 0;
 #endif
-#if FELUCCA_JUN6
-    if (PAGES[i].fam == FAM_EDIT && id >= P_J6_WAVE && id <= P_J6_POL)   /* (Skiff) JUN6's panel */
-        return TSEL->eng_req % NENGINES == ENGI_JUN6;
-#else
-    if (PAGES[i].fam == FAM_EDIT && id >= P_J6_WAVE && id <= P_J6_POL)
-        return 0;
-#endif
+    if (PAGES[i].fam == FAM_EDIT && id >= P_X0 && id < P_X0 + NXSLOT) {       /* (Skiff) the engine's slots: its pages */
+        const engine_t *xe = ENGINES[TSEL->eng_req % NENGINES];
+        return xe->xtitle && (id - P_X0) / 4u < ((uint32_t)xe->nx + 3u) / 4u;
+    }
     return !(PAGES[i].fam == FAM_EDIT && PAGES[i].id[0] >= P_FM1_ATK &&
              PAGES[i].id[0] <= P_FM4_LEVEL) || (FELUCCA_FM4 && TSEL->eng_req % NENGINES == ENGI_DIGITAL);
 }
@@ -1356,6 +1353,8 @@ static const char *page_head(void)
     uint32_t off, all;
     if (sh)
         return sh->title();
+    if (pg->id[0] >= P_X0 && pg->id[0] < P_X0 + NXSLOT)     /* ((Skiff) the engine's slots: its title for the page) */
+        return ENGINES[TSEL->eng_req % NENGINES]->xtitle[(pg->id[0] - P_X0) / 4u];
     if (pg->scope == SC_ENGINE)                         /* ((Skiff U4, L5) EDIT: the engine's own name (OSC, KIT), the
                                                          * footer only where it is (n/m); the footer said it before) */
         return ENGINES[TSEL->eng_req % NENGINES]->page_title[pg->id[0] != P_E0];

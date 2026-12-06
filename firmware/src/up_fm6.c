@@ -63,7 +63,7 @@ typedef struct {
     upf_ent_t e[UP_SLOTS];
 } upf_t;
 _Static_assert(sizeof(upf_t) == 3728u, "user preset FM6 patches layout (at most ST_PAYLOAD_MAX, 3840)");
-_Static_assert(sizeof(up_rec_t) == 208u && sizeof(((up_rec_t *)0)->name) == 12u, "upf_tag: the name at bytes 4..15");
+_Static_assert(sizeof(up_rec_t) == 228u && sizeof(((up_rec_t *)0)->name) == 12u, "upf_tag: the name at bytes 4..15");
 static upf_t upf __attribute__((section(".pool")));
 
 static int upf_valid(const upf_t *u) { return u->magic == UPF_MAGIC && u->ver == 1u && u->nslot == UP_SLOTS; }

@@ -48,6 +48,52 @@ typedef struct {
 static inline j6_part_t *j6_part_of(const track_t *t) { return (j6_part_t *)eng_part(t); }
 static inline j6_voice_t *j6_voice(track_t *t, voice_t *v) { return &j6_part_of(t)->voice[(uint32_t)(v - t->v) % J6_POLY]; }
 
+/* ---- the panel as the track's slots (P_X0..): the oscillator (page 1), the pulse width and the high-pass filter (2), the
+ * filter (3), the LFO (4), the envelope (5), the amplifier (6); slots 7 and 23 are dead. */
+#define P_J6_WAVE (P_X0 + 0)
+#define P_J6_RANGE (P_X0 + 1)
+#define P_J6_SUB (P_X0 + 2)
+#define P_J6_NOISE (P_X0 + 3)
+#define P_J6_PWM (P_X0 + 4)
+#define P_J6_PWMS (P_X0 + 5)
+#define P_J6_HPF (P_X0 + 6)
+#define P_J6_CUT (P_X0 + 8)
+#define P_J6_RES (P_X0 + 9)
+#define P_J6_ENV (P_X0 + 10)
+#define P_J6_KEY (P_X0 + 11)
+#define P_J6_RATE (P_X0 + 12)
+#define P_J6_DELAY (P_X0 + 13)
+#define P_J6_VIB (P_X0 + 14)
+#define P_J6_VLFO (P_X0 + 15)
+#define P_J6_ATK (P_X0 + 16)
+#define P_J6_DEC (P_X0 + 17)
+#define P_J6_SUS (P_X0 + 18)
+#define P_J6_REL (P_X0 + 19)
+#define P_J6_VCA (P_X0 + 20)
+#define P_J6_LEVEL (P_X0 + 21)
+#define P_J6_POL (P_X0 + 22)
+static const char *const N_J6WAVE[] = {"OFF", "SAW", "PULSE", "SAW+PLS"};
+static const char *const N_J6RANGE[] = {"16'", "8'", "4'"};
+static const char *const N_J6PWMS[] = {"HAND", "LFO"};               /* the pulse width: PWM by hand, or by the LFO */
+static const char *const N_J6HPF[] = {"OFF", "1", "2", "3"};
+static const char *const N_J6VCA[] = {"ENV", "GATE"};
+static const char *const N_J6POL[] = {"+", "-"};
+static const param_desc_t J6_X[23] = {            /* the defaults are J6 INIT's */
+    {"WAVE", N_J6WAVE, 0, 3, 1, F_ENUM, 0},       {"RANGE", N_J6RANGE, 0, 2, 1, F_ENUM, 0},
+    {"SUB", 0, 0, 127, 0, F_INT, 0},              {"NOISE", 0, 0, 127, 0, F_INT, 0},
+    {"PW", 0, 0, 127, 0, F_INT, 0},               {"PW BY", N_J6PWMS, 0, 1, 0, F_ENUM, 0},
+    {"HPF", N_J6HPF, 0, 3, 0, F_ENUM, 0},         {"-", 0, 0, 0, 0, F_INT, 0},
+    {"CUTOFF", 0, 0, 127, 100, F_INT, 0},         {"RES", 0, 0, 127, 0, F_INT, 0},
+    {"ENV AMT", 0, 0, 127, 0, F_INT, 0},          {"KEY FLW", 0, 0, 127, 64, F_INT, 0},
+    {"LFO RATE", 0, 0, 127, 40, F_INT, 0},        {"LFO DLY", 0, 0, 127, 0, F_INT, 0},
+    {"VIBRATO", 0, 0, 127, 0, F_INT, 0},          {"VCF LFO", 0, 0, 127, 0, F_INT, 0},
+    {"ATTACK", 0, 0, 127, 0, F_INT, 0},           {"DECAY", 0, 0, 127, 60, F_INT, 0},
+    {"SUSTAIN", 0, 0, 127, 127, F_INT, 0},        {"RELEASE", 0, 0, 127, 30, F_INT, 0},
+    {"VCA", N_J6VCA, 0, 1, 0, F_ENUM, 0},         {"VCA LVL", 0, 0, 127, 100, F_INT, 0},
+    {"ENV POL", N_J6POL, 0, 1, 0, F_ENUM, 0},
+};
+static const char *const J6_XT[6] = {"J6 OSC", "J6 PW", "J6 VCF", "J6 LFO", "J6 ENV", "J6 VCA"};
+
 /* ---- the sounds: INIT and six of ours, then the imported ones (jun6_syx/) */
 #define J6_NTP 7u
 #define J6_NALL (J6_NTP + JUN6_NBANK)
@@ -370,4 +416,7 @@ static const engine_t ENG_JUN6 = {
     .block = j6_block,
     .knob = {P_E0, P_E1, P_E2, P_E6},
     .seed = j6_seed,
+    .xedit = J6_X,
+    .xtitle = J6_XT,
+    .nx = 23,
 };

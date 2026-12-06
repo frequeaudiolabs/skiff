@@ -18,7 +18,7 @@ int main(int argc, char **argv)
     if (argc > 2) rs = (uint32_t)atoi(argv[2]) | 1u;
     reset();
     for (i = 0; i < iters; i++) {
-        uint32_t mode = rnd() % 8u, sz = mode && mode < 4u ? PROJ_STORE4 : FELUCCA_LEGACY ? PROJ_STORE_SIZE : PROJ_STORE3;
+        uint32_t mode = rnd() % 8u, sz = mode && mode < 4u ? PROJ_STORE5 : FELUCCA_LEGACY ? PROJ_STORE_SIZE : PROJ_STORE3;
         if (mode == 0) {                                            /* fully random bytes */
             for (j = 0; j < sizeof st.raw; j++) st.raw[j] = (uint8_t)rnd();
             if (rnd() & 1u) { uint32_t m = 0x46554E30u + 1u + rnd() % 8u; memcpy(st.raw, &m, 4); }   /* "FUN1".."FUN8" */
@@ -26,9 +26,9 @@ int main(int argc, char **argv)
             for (j = 0; j < NTRK; j++) if (rnd() & 1u) trk_note_on(&trk[j], 48u + rnd() % 36u, 1u + rnd() % 127u);
             project_capture(&a);
 #if FELUCCA_LEGACY
-            if (sz == PROJ_STORE4 ? !proj_pack2(ps, &a, PROJ_SKF) : !proj_pack(ps, &a)) continue;   /* (SKF4, SKF1) */
+            if (sz == PROJ_STORE5 ? !proj_pack2(ps, &a, PROJ_SKF) : !proj_pack(ps, &a)) continue;   /* (SKF4, SKF1) */
 #else
-            if (!proj_pack2(ps, &a, sz == PROJ_STORE4 ? PROJ_SKF : &PROJ_SKF3)) continue;           /* ((2.0) SKF4, SKF3) */
+            if (!proj_pack2(ps, &a, sz == PROJ_STORE5 ? PROJ_SKF : &PROJ_SKF3)) continue;           /* ((2.0) SKF4, SKF3) */
 #endif
             k = 1u + rnd() % 48u;
             for (j = 0; j < k; j++) {

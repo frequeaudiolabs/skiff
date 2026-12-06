@@ -52,7 +52,7 @@ static int pow_on(const project_t *q)
  * (n < 0), the count at c changed by dc, the hash made again */
 static void skf4_edit(project_store_t *o, const project_store_t *s, uint32_t at, int n, uint32_t c, int dc)
 {
-    uint32_t end = PROJ_NAME_AT(&PROJ_SKF4), m = (uint32_t)(n < 0 ? -n : n), sum;
+    uint32_t end = PROJ_NAME_AT(&PROJ_SKF5), m = (uint32_t)(n < 0 ? -n : n), sum;
     *o = *s;
     if (n > 0) {
         memmove(o->raw + at + m, o->raw + at, end - at - m);
@@ -62,7 +62,7 @@ static void skf4_edit(project_store_t *o, const project_store_t *s, uint32_t at,
         memset(o->raw + end - m, 0, m);
     }
     o->raw[c] = (uint8_t)(o->raw[c] + dc);
-    sum = proj_hash(o->raw, PROJ_STORE4 - 4u); memcpy(o->raw + PROJ_STORE4 - 4u, &sum, 4);
+    sum = proj_hash(o->raw, PROJ_STORE5 - 4u); memcpy(o->raw + PROJ_STORE5 - 4u, &sum, 4);
 }
 
 /* the value parameter k (old id) of track t had in the old project */
@@ -226,10 +226,10 @@ int main(void)
     bad += check("layout: SLICER after DETUNE, then the matrix just before P_E0 ((Skiff) DIR, the ducking after the lane levels)",
                  P_SLCR == P_DETUNE + 1 && P_SLDEPTH + 1 == P_M1SRC && P_M4AMT + 1 == P_FM1_ATK && P_FM4_LEVEL + 1 == P_CHRD && P_VOIC + 1 == P_LN0 &&
                  P_LN7 + 1 == P_DIR && P_DIR + 1 == P_DKSRC && P_DKREL + 1 == P_DTYPE && P_LDECAY7 + 1 == P_LSYNC &&
-                 P_ESYNC + 1 == P_LPAN0 && P_LPAN7 + 1 == P_FOLLOW && P_FNOTE + 1 == P_STRUM && P_SDIR + 1 == P_EQLO && P_EQFRQ + 1 == P_SPSRC && P_SPSENS + 1 == P_J6_WAVE && P_J6_POL + 1 == P_E0 &&
-                 P_E0 == 170 &&                /* ((Skiff) JUN6's 22 values: eng_jun6.c) */                /* ((1.3) LFO SYNC .. ENV SYNC: P_COUNT past 127; (2.0, #36) the lane pans;
+                 P_ESYNC + 1 == P_LPAN0 && P_LPAN7 + 1 == P_FOLLOW && P_FNOTE + 1 == P_STRUM && P_SDIR + 1 == P_EQLO && P_EQFRQ + 1 == P_SPSRC && P_SPSENS + 1 == P_X0 && P_X0 + NXSLOT == P_E0 &&
+                 P_E0 == 200 &&                /* ((Skiff) the 52 engine slots) */                /* ((1.3) LFO SYNC .. ENV SYNC: P_COUNT past 127; (2.0, #36) the lane pans;
                                                * (2.1) the chord follow; (2.5) STRUM, DIR; (songs EQ) the EQ and SPACE) */
-                 P_COUNT == PROJ_NP_V3 + 121u && PROJ_NP == 103u && PROJ_NX == 32u && PROJ_NX == PROJ_PX_MAX &&
+                 P_COUNT == PROJ_NP_V3 + 151u && PROJ_NP == 103u && PROJ_NX == 32u && PROJ_NX == PROJ_PX_MAX &&
                  PROJ_NP_V3 == PROJ_NP_V2 + 4u);
     bad += check("SKF1 fits one flash object, the retained cache in NOINIT", sizeof(project_store_t) <= 4096u - 256u &&
                  sizeof(project_store_t) == 3840u && 0xC8u + 4u * sizeof(project_store_t) <= 0x3D50u);
@@ -971,7 +971,7 @@ int main(void)
         ok = proj_pack2(&st, &a, &PROJ_SKF2) && proj_import(&c, &st, (int)PROJ_STORE2) && !c.dx_on;
         bad += check("  (phase 7) SKF2 holds no DRUM-X kit (SKF3 does)", ok);
     }
-    {   /* (2.0, Tier B 5) SKF4: 2560 bytes, the parameters by stored id; the lists at 10, the counted parts after */
+    {   /* (2.0, Tier B 5) SKF4: 3072 bytes, the parameters by stored id; the lists at 10, the counted parts after */
         static project_t a, c, d;
         static project_store_t st, st2;
         uint32_t sum, k = NTRK - 1u, g0, p0, p1;
@@ -991,7 +991,7 @@ int main(void)
         memcpy(a.name, "SKF4 TEST", 9);
         a.fm6[k][5] = 77;
         memcpy(a.dx, DX_KIT_DEF, sizeof a.dx); a.dx[DV_SNARE].b[DXP_COLOR] = 9; a.dx_on = 1;
-        ok = proj_pack2(&st, &a, PROJ_SKF) && proj_import(&c, &st, (int)PROJ_STORE4);
+        ok = proj_pack2(&st, &a, PROJ_SKF) && proj_import(&c, &st, (int)PROJ_STORE5);
         for (t = 0; t < NTRK; t++)
             ok &= c.t[t].engine == a.t[t].engine && c.t[t].preset == a.t[t].preset &&
                   !memcmp(c.t[t].p, a.t[t].p, sizeof a.t[t].p) && !c.t[t].step[0].n;
@@ -1004,27 +1004,27 @@ int main(void)
         g0 = PROJ_ENT4 + NTRK * (NENT * 4u + 1u) + PROJ_SCENES + 2u + 1u + DV_NLANE * 11u + NTRK * FM6_PACKED;
         p0 = g0 + 1u + 2u * G_COUNT + 3u;                /* T1's parameters (its count first) */
         p1 = p0 + 1u + SID_COUNT + 3u;                   /* T2's */
-        ok = ((const uint32_t *)st.raw)[0] == PROJ_MAGIC4 && ((const uint32_t *)st.raw)[1] == 2560u && st.raw[8] == 1u &&
+        ok = ((const uint32_t *)st.raw)[0] == PROJ_MAGIC5 && ((const uint32_t *)st.raw)[1] == 3072u && st.raw[8] == 1u &&
              st.raw[PROJ_ENT4 + (k * NENT + 15u) * 4u] == 64u && st.raw[PROJ_ENT4 + (k * NENT + 15u) * 4u + 1u] == 16u &&
              st.raw[g0] == G_COUNT && st.raw[p0] == SID_COUNT && st.raw[p1 - 3u] == a.t[1].engine &&
              st.raw[p1 + 1u + P_LEVEL] == (uint8_t)(a.t[1].p[P_LEVEL] + 64) &&
-             p1 + 4u * (1u + SID_COUNT + 3u) + 1u + SID_COUNT <= 2544u && !memcmp(st.raw + 2544u, "SKF4 TEST", 9);
-        bad += check("  2560 bytes: layout 1, the lists at 10 (4 bytes an entry), globals and tracks by count, name at "
-                     "2544", ok);
+             p1 + 4u * (1u + SID_COUNT + 3u) + 1u + SID_COUNT <= 3056u && !memcmp(st.raw + 3056u, "SKF4 TEST", 9);
+        bad += check("  3072 bytes: layout 1, the lists at 10 (4 bytes an entry), globals and tracks by count, name at "
+                     "3056", ok);
         bad += check("  read from a retained 3840-byte slot too; loaded and saved again: byte for byte",
                      proj_import(&c, &st, (int)sizeof st) && proj_pack2(&st2, &c, PROJ_SKF) && !memcmp(&st, &st2, sizeof st));
         ok = proj_pack2(&st2, &a, &PROJ_SKF3) && proj_import(&c, &st2, (int)PROJ_STORE3) && proj_pack2(&st, &c, PROJ_SKF) &&
-             proj_import(&d, &st, (int)PROJ_STORE4) && !memcmp(&c, &d, sizeof c);
+             proj_import(&d, &st, (int)PROJ_STORE5) && !memcmp(&c, &d, sizeof c);
         bad += check("  an SKF3 project saved as SKF4: the same project", ok);
         (void)proj_pack2(&st, &a, PROJ_SKF);
-        (void)proj_import(&d, &st, (int)PROJ_STORE4);
+        (void)proj_import(&d, &st, (int)PROJ_STORE5);
         skf4_edit(&st2, &st, p0 + 1u + SID_COUNT, 5, p0, 5);                 /* (a newer firmware's: 5 more on T1, */
         skf4_edit(&st2, &st2, g0 + 1u + 2u * G_COUNT, 4, g0, 2);             /* 2 more globals) */
-        ok = proj_import(&c, &st2, (int)PROJ_STORE4) && !memcmp(&c, &d, sizeof c);
+        ok = proj_import(&c, &st2, (int)PROJ_STORE5) && !memcmp(&c, &d, sizeof c);
         bad += check("  a newer record (more globals, more parameters): theirs passed over, the same project", ok);
         skf4_edit(&st2, &st, p1 + 1u + 100u, -(int)(SID_COUNT - 100u), p1, -(int)(SID_COUNT - 100u));
         skf4_edit(&st2, &st2, g0 + 1u + 2u * 20u, -2 * (int)(G_COUNT - 20u), g0, -(int)(G_COUNT - 20u));
-        ok = proj_import(&c, &st2, (int)PROJ_STORE4) && !memcmp(c.t[0].p, a.t[0].p, sizeof a.t[0].p) &&
+        ok = proj_import(&c, &st2, (int)PROJ_STORE5) && !memcmp(c.t[0].p, a.t[0].p, sizeof a.t[0].p) &&
              !memcmp(c.t[2].p, a.t[2].p, sizeof a.t[2].p) && c.t[2].engine == a.t[2].engine;
         for (i = 0; i < P_COUNT; i++)
             ok &= c.t[1].p[i] == (i < 100u ? a.t[1].p[i] : param_desc_of(a.t[1].engine, i)->def);
@@ -1032,13 +1032,13 @@ int main(void)
             ok &= c.g[i] == (i < 20u ? a.g[i] : i == G_DMODE ? DM_MONO : GP[i].def);
         bad += check("  an older record (20 globals, 100 parameters on T2): the rest at their defaults (the delay MONO)", ok);
         skf4_edit(&st2, &st, g0 + 1u + 2u * G_DMODE, -2, g0, -1);          /* ((2.5) 2.2's record: 27 globals */
-        ok = proj_import(&c, &st2, (int)PROJ_STORE4) && !memcmp(c.g, a.g, 2u * G_DMODE) && a.g[G_DMODE] != DM_MONO &&
+        ok = proj_import(&c, &st2, (int)PROJ_STORE5) && !memcmp(c.g, a.g, 2u * G_DMODE) && a.g[G_DMODE] != DM_MONO &&
              c.g[G_DMODE] == DM_MONO && st2.raw[g0] == 27u && GP[G_DMODE].def == DM_STEREO;
         bad += check("  (2.5) 2.2's record (27 globals): the delay MONO, as it played (a new project: STEREO)", ok);
-#define SKF4_BAD(off, v) (st2 = st, st2.raw[(off)] = (v), sum = proj_hash(st2.raw, PROJ_STORE4 - 4u), \
-                          memcpy(st2.raw + PROJ_STORE4 - 4u, &sum, 4), !proj_import(&c, &st2, (int)PROJ_STORE4))
+#define SKF4_BAD(off, v) (st2 = st, st2.raw[(off)] = (v), sum = proj_hash(st2.raw, PROJ_STORE5 - 4u), \
+                          memcpy(st2.raw + PROJ_STORE5 - 4u, &sum, 4), !proj_import(&c, &st2, (int)PROJ_STORE5))
         st2 = st; st2.raw[p0 + 1u] ^= 1u;
-        ok = !proj_import(&c, &st2, (int)PROJ_STORE4) && SKF4_BAD(8u, 2u) && SKF4_BAD(p0 + 1u, 192u) &&
+        ok = !proj_import(&c, &st2, (int)PROJ_STORE5) && SKF4_BAD(8u, 2u) && SKF4_BAD(p0 + 1u, 192u) &&
              SKF4_BAD(p0 - 3u, NENGINES) && SKF4_BAD(g0 - 1u - DV_NLANE * 11u - NTRK * FM6_PACKED - 1u, 3u) &&
              SKF4_BAD(PROJ_ENT4, PAT_REST + 1u) && SKF4_BAD(PROJ_ENT4 + 1u, REPS_CHAIN + 1u) &&
              !SKF4_BAD(9u, 1u);

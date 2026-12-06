@@ -484,12 +484,12 @@ int main(int argc, char **argv)
     /* 7 the edited patch is the track's own: a user preset (U1..) holds it, a project does (by the same values) */
     {
         up_rec_t r;
-        int16_t def[P_COUNT], v[P_COUNT], ids[22];
+        int16_t def[P_COUNT], v[P_COUNT], ids[23];
         uint32_t n = 0, k, same = 1;
         double ra, rb, fa_hz, fb_hz;
-        for (k = P_J6_WAVE; k <= P_J6_POL; k++)
+        for (k = P_X0; k <= P_J6_POL; k++)
             ids[n++] = (int16_t)k;
-        _Static_assert(P_J6_POL - P_J6_WAVE + 1 == 22, "JUN6's 22 values");
+        _Static_assert(P_J6_POL - P_X0 + 1 == 23, "JUN6's 23 slots (22 values, one dead)");
         t = tk(7);                                    /* an imported patch, then edited by hand */
         t->p[P_J6_CUT] = 85;
         t->p[P_J6_RES] = 30;
@@ -512,9 +512,9 @@ int main(int argc, char **argv)
         up_params(&r, v, def);
         for (k = 0; k < P_COUNT; k++)
             same &= v[k] == t->p[k];
-        check("a user preset holds all 22 values of the patch and EDIT (the record, by stored id)", same && r.np == SID_COUNT &&
+        check("a user preset holds all values of the patch and EDIT (the record, by stored id)", same && r.np == SID_COUNT &&
                   SID_COUNT <= UP_SIDS, "np %u of %u", (unsigned)r.np, (unsigned)UP_SIDS);
-        for (k = 0; k < 22u; k++)
+        for (k = 0; k < 23u; k++)
             same &= v[ids[k]] == t->p[ids[k]];
         trk_note_on(t, 48, 100);
         run(0, FS);
@@ -541,12 +541,12 @@ int main(int argc, char **argv)
         r.engine = ENGI_JUN6;
         r.ver = UP_VER_SID;
         up_set_sound(&r, p0);
-        r.np = (uint8_t)(P_J6_WAVE + 8u);             /* only the ids before JUN6's (stored ids < 156) */
+        r.np = (uint8_t)(P_X0 + 8u);                  /* only the ids before the slots (stored ids < 156) */
         for (k = 0; k < P_COUNT; k++)
-            def[k] = TP[k].def;
+            def[k] = param_desc_of(ENGI_JUN6, k)->def;           /* (the engine's: what projects and user presets use) */
         up_params(&r, v, def);
-        for (k = P_J6_WAVE; k <= P_J6_POL; k++)
-            ok &= v[k] == TP[k].def;
+        for (k = P_X0; k <= P_J6_POL; k++)
+            ok &= v[k] == J6_X[k - P_X0].def;
         check("an older record (fewer ids): the missing JUN6 values load at J6 INIT's", ok, 0);
     }
     /* 8 */

@@ -51,7 +51,7 @@
  * With -DUP_HOST (host test) only the part above #ifndef UP_HOST is built;
  * it needs nothing but core.h. */
 #define UP_PER_BANK 16u
-#define UP_PMAX 80u                              /* room for P_COUNT to grow ((Skiff) 72 before JUN6's 22 values: 192 B a record) */
+#define UP_PMAX 90u                              /* room for P_COUNT to grow ((Skiff) 72 before JUN6's 22 values: 192 B a record) */
 #define UP_USED 0xA5u
 #define UP_VER 4u                                /* 2 since 1.0; 1 is read too (PHYS MODEL 2 was DUST) */
 #define UP_VER_GRID 5u                           /* 2 with a drum grid as the pattern (see the top) */
@@ -75,7 +75,7 @@ typedef struct {
     uint16_t rsize, nslot;
     up_rec_t r[UP_PER_BANK];
 } up_bank_t;
-_Static_assert(sizeof(up_rec_t) == 208, "user preset record layout");
+_Static_assert(sizeof(up_rec_t) == 228, "user preset record layout");
 _Static_assert(SID_COUNT <= UP_SIDS, "user preset record: the SIDs");
 /* (Skiff) packed[132..143] held the pattern's NUDGE (see the top); (phase 5) a user preset holds no pattern and nothing
  * reads one, so (1.3) the parameters may pass 132 into it: firmware before maps them by count, as any np. (2.1) Past

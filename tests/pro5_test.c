@@ -16,6 +16,8 @@
 #include <stdarg.h>
 #define main hostsim_main
 #include "hostsim.c"
+#define UP_HOST 1
+#include "../firmware/src/upreset.c"            /* (the record: up_set_sound, up_params; no flash) */
 #undef main
 
 static int fails;
@@ -42,6 +44,9 @@ static track_t *tk(uint32_t pi)
     track_t *t = &trk[0];
     uint32_t i;
     host_tracks_init();
+    memset(eng_mem, 0, sizeof eng_mem);               /* (the host keeps the engine areas and the voices over an init: the firmware's switch clears them) */
+    memset(eng_lite, 0, sizeof eng_lite);
+    memset(t->v, 0, sizeof t->v);
     host_preset(t, ENGI_PRO5, pi);
     for (i = 0; i < 4u; i++)
         t->p[P_DIST + i] = 0;
@@ -116,6 +121,22 @@ static uint32_t crossings(uint32_t a, uint32_t b)
     for (i = a + 1; i < b; i++)
         c += buf[i - 1] < 0 && buf[i] >= 0;
     return c;
+}
+static double hzn(uint32_t a, double expect)            /* the pitch near EXPECT Hz: the best autocorrelation lag within -+ 40 % of it */
+{
+    uint32_t lag, lo = (uint32_t)(FS / (expect * 1.4)), hi = (uint32_t)(FS / (expect / 1.4)), best = lo, i, n = 4096u;
+    double bv = -1e30;
+    for (lag = lo; lag <= hi; lag++) {
+        double c = 0;
+        for (i = 0; i + lag < n; i++)
+            c += (double)buf[a + i] * buf[a + i + lag];
+        c /= (double)(n - lag);
+        if (c > bv) {
+            bv = c;
+            best = lag;
+        }
+    }
+    return (double)FS / best;
 }
 static uint32_t period(uint32_t a, uint32_t n)       /* the shortest lag (60..700) within 10 % of the best autocorrelation */
 {
@@ -196,7 +217,7 @@ int main(int argc, char **argv)
         trk_note_on(t, 48, 100);
         run(0, FS);
         j = period(FS / 2u, 4096);
-        check("EDIT TUNE A +12: the period halves", i > 600u && i < 700u && j * 2u > i * 19u / 20u && j * 2u < i * 21u / 20u,
+        check("EDIT TUNE A +12: the period halves (C3: 337 samples)", i > 320u && i < 355u && j * 2u > i * 19u / 20u && j * 2u < i * 21u / 20u,
               "period %u -> %u", i, j);
         t = tk(0);
         t->p[P_E6] = -63;
@@ -279,6 +300,120 @@ int main(int argc, char **argv)
         run(FS * 2u, FS * 2u);
         snprintf(nm, sizeof nm, "pro5_%u.wav", pi);
         save(dir, nm, FS * 4u);
+    }
+
+    /* 8 the patch is the track's own slots (P_X0..: eight pages of the panel): a sound fills them, an edit of one is heard, a user
+     * preset (U1..) and a project hold them */
+    {
+        uint32_t k, seen[P5_RAW_MAX] = {0}, covered = 1, from_raw = 1;
+        for (k = 0; k < NXSLOT; k++) {
+            seen[P5_XMAP[k]]++;
+            covered &= P5_XMAP[k] < 52u;
+        }
+        for (k = 0; k < 52u; k++)
+            covered &= seen[k] == 1u;
+        check("the 52 slots hold each of the patch's 52 values exactly once", covered && ENG_PRO5.nx == NXSLOT, 0);
+        t = tk(0);
+        for (k = 0; k < NXSLOT; k++)
+            from_raw &= t->p[P_X0 + k] == P5_X[k].def;
+        check("P5 INIT fills the slots with its own values", from_raw, 0);
+        for (pi = P5_NTP; pi < ENG_PRO5.npresets; pi++) {
+            uint8_t raw[P5_RAW_MAX];
+            t = tk(pi);
+            p5_make_raw(raw, pi);
+            for (k = 0; k < NXSLOT; k++)
+                from_raw &= t->p[P_X0 + k] == (P5_X[k].max == 1 ? (raw[P5_XMAP[k]] != 0) : clamp(raw[P5_XMAP[k]], P5_X[k].min, P5_X[k].max));
+        }
+        check("an imported sound fills the slots with its patch's values", from_raw, 0);
+        check("an engine without slots has dead ones (range 0)", param_desc_of(0, P_X5)->max == 0 && param_desc_of(ENGI_PRO5, P_X5)->max == 96, 0);
+    }
+    {
+        double f0, f1;
+        t = tk(0);                                    /* P5 INIT: the saw of A, the filter open */
+        trk_note_on(t, 48, 100);
+        run(0, FS);
+        f0 = hzn(FS / 2u, 130.8);
+        t = tk(0);
+        t->p[P_X0] = 48;                              /* FREQ A: two steps a semitone: +24 is an octave */
+        trk_note_on(t, 48, 100);
+        run(0, FS);
+        f1 = hzn(FS / 2u, 261.6);
+        check("slot FREQ A +24 steps: the pitch doubles", f0 > 125.0 && f0 < 137.0 && f1 > f0 * 1.9 && f1 < f0 * 2.1, "%.1f -> %.1f Hz", f0, f1);
+        t = tk(0);
+        t->p[P_X0 + 1] = 0;                           /* SAW A off: nothing sounds */
+        trk_note_on(t, 48, 100);
+        run(0, FS / 2u);
+        check("slot SAW A off: silent (and PULSE A on: sounds)", peak(FS / 4u, FS / 2u) < 100, "peak %d", peak(FS / 4u, FS / 2u));
+        t = tk(0);
+        t->p[P_X0 + 1] = 0;
+        t->p[P_X0 + 2] = 1;
+        trk_note_on(t, 48, 100);
+        run(0, FS / 2u);
+        check("slot PULSE A on: sounds", peak(FS / 4u, FS / 2u) > 330, "peak %d", peak(FS / 4u, FS / 2u));
+        {
+            double lo, hi;
+            t = tk(0);
+            t->p[P_X0 + 16] = 40;                     /* CUTOFF */
+            trk_note_on(t, 48, 100);
+            run(0, FS);
+            lo = hf(FS / 4u, FS);
+            t = tk(0);
+            t->p[P_X0 + 16] = 120;
+            trk_note_on(t, 48, 100);
+            run(0, FS);
+            hi = hf(FS / 4u, FS);
+            check("slot CUTOFF 120 brighter than 40", hi > lo * 2.0, "hf %.0f -> %.0f", lo, hi);
+        }
+        {
+            double r0, r1;
+            t = tk(0);
+            t->p[P_X0 + 24] = 0;                      /* A ATK */
+            trk_note_on(t, 48, 100);
+            run(0, FS / 4u);
+            r0 = rms(FS / 64u, FS / 8u);
+            t = tk(0);
+            t->p[P_X0 + 24] = 120;
+            trk_note_on(t, 48, 100);
+            run(0, FS / 4u);
+            r1 = rms(FS / 64u, FS / 8u);
+            check("slot A ATK 120: a slow attack (quieter early)", r1 < r0 * 0.5, "rms %.0f -> %.0f", r0, r1);
+        }
+    }
+    {
+        up_rec_t r;
+        int16_t def[P_COUNT], v[P_COUNT];
+        uint32_t k, same = 1;
+        double ra, rb, fa, fb;
+        t = tk(P5_NTP);                               /* an imported sound, edited by hand */
+        t->p[P_X0 + 16] = 90;
+        t->p[P_X0 + 17] = 40;
+        t->p[P_X0 + 8] = 1;
+        t->p[P_X0 + 50] = 0;
+        t->p[P_X0 + 19] = 2;
+        t->p[P_E0] = 10;
+        memset(&r, 0, sizeof r);
+        r.used = UP_USED;
+        r.engine = ENGI_PRO5;
+        memcpy(r.name, "MY PRO5", 8);
+        up_set_sound(&r, t->p);
+        for (k = 0; k < P_COUNT; k++)
+            def[k] = param_desc_of(ENGI_PRO5, k)->def;
+        up_params(&r, v, def);
+        for (k = 0; k < P_COUNT; k++)
+            same &= v[k] == t->p[k];
+        check("a user preset holds the 52 slots and EDIT (the record, by stored id)", same && r.np == SID_COUNT && SID_COUNT <= UP_SIDS, "np %u of %u", (unsigned)r.np, (unsigned)UP_SIDS);
+        trk_note_on(t, 48, 100);
+        run(0, FS);
+        ra = rms(FS / 2u, FS);
+        fa = hzn(FS / 2u, 130.8);
+        t = tk(0);
+        memcpy(t->p, v, sizeof v);
+        trk_note_on(t, 48, 100);
+        run(0, FS);
+        rb = rms(FS / 2u, FS);
+        fb = hzn(FS / 2u, 130.8);
+        check("loaded from the record the sound is the same (level and pitch; the phase of a start differs)", ra > 50.0 && rb > ra * 0.98 && rb < ra * 1.02 && fa == fb,
+              "rms %.0f against %.0f, %.1f against %.1f Hz", ra, rb, fa, fb);
     }
     printf("pro5: %d FAILED\n", fails);
     return fails != 0;

@@ -95,23 +95,80 @@ static const uint8_t KV_SWEEP[] = {
     P5_DECAY_AMP, 100, P5_SUSTAIN_AMP, 120, P5_RELEASE_AMP, 95, P5_VEL_AMP, 1, 255};
 
 static const uint8_t *const P5_KV[P5_NTP - 1u] = {KV_SYNC, KV_BRASS, KV_STRINGS, KV_BELL, KV_BASS, KV_UNISON, KV_PWM, KV_SWEEP};
-/* the track's patch: its preset's, made when the preset changes (a preset above the table plays INIT) */
+/* ---- the patch as the track's slots (P_X0..): the panel in groups of four (pages), each slot one patch byte (P5_XMAP) */
+static const uint8_t P5_XMAP[NXSLOT] = {
+    P5_FREQ_A, P5_SAW_A, P5_PULSE_A, P5_PW_A,                       /* P5 OSC A */
+    P5_SYNC, P5_FREQ_B, P5_FINE_B, P5_LOW_B,                        /* P5 A+B */
+    P5_SAW_B, P5_TRI_B, P5_PULSE_B, P5_PW_B,                        /* P5 OSC B */
+    P5_KEY_B, P5_LEVEL_A, P5_LEVEL_B, P5_NOISE,                     /* P5 MIX */
+    P5_CUTOFF, P5_RESONANCE, P5_ENV_FILTER, P5_KEY_FILTER,          /* P5 FLT */
+    P5_ATTACK_FILTER, P5_DECAY_FILTER, P5_SUSTAIN_FILTER, P5_RELEASE_FILTER,   /* P5 F ENV */
+    P5_ATTACK_AMP, P5_DECAY_AMP, P5_SUSTAIN_AMP, P5_RELEASE_AMP,    /* P5 A ENV */
+    P5_POLY_ENV, P5_POLY_B, P5_POLY_FREQ, P5_POLY_PW,               /* P5 POLY */
+    P5_POLY_FILTER, P5_LFO_RATE, P5_LFO_INITIAL, P5_LFO_SAW,        /* P5 LFO 1 */
+    P5_LFO_TRI, P5_LFO_PULSE, P5_WHEEL_MIX, P5_WHEEL_FREQ_A,        /* P5 LFO 2 */
+    P5_WHEEL_FREQ_B, P5_WHEEL_PW_A, P5_WHEEL_PW_B, P5_WHEEL_FILTER, /* P5 WHL */
+    P5_PRESS_FILTER, P5_PRESS_LFO, P5_VEL_FILTER, P5_VEL_AMP,       /* P5 VEL */
+    P5_GLIDE, P5_VINTAGE, P5_FILTER_REV, P5_RELEASE_ON,             /* P5 MISC */
+};
+static const char *const P5_XT[13] = {"P5 OSC A", "P5 A+B", "P5 OSC B", "P5 MIX", "P5 FLT", "P5 F ENV", "P5 A ENV", "P5 POLY",
+                                      "P5 LFO 1", "P5 LFO 2", "P5 WHL", "P5 VEL", "P5 MISC"};
+static const char *const N_P5KEYF[] = {"OFF", "HALF", "FULL"};
+static const char *const N_P5REV[] = {"REV 1/2", "REV 3"};
+#define P5F(l, d) {l, 0, 0, 1, d, F_ONOFF, 0}                       /* a switch */
+#define P5V(l, d) {l, 0, 0, 127, d, F_INT, 0}                       /* a slider */
+static const param_desc_t P5_X[NXSLOT] = {                              /* the defaults are P5 INIT's (p5_patch_init) */
+    {"FREQ A", 0, 0, 96, 24, F_INT, 0}, P5F("SAW A", 1), P5F("PULSE A", 0), P5V("PW A", 64),
+    P5F("SYNC", 0), {"FREQ B", 0, 0, 96, 24, F_INT, 0}, P5V("FINE B", 0), P5F("LOW B", 0),
+    P5F("SAW B", 0), P5F("TRI B", 0), P5F("PULSE B", 0), P5V("PW B", 64),
+    P5F("KEY B", 1), P5V("LEVEL A", 127), P5V("LEVEL B", 0), P5V("NOISE", 0),
+    P5V("CUTOFF", 127), P5V("RES", 0), P5V("ENV AMT", 0), {"KEY FLT", N_P5KEYF, 0, 2, 0, F_ENUM, 0},
+    P5V("F ATK", 0), P5V("F DEC", 60), P5V("F SUS", 127), P5V("F REL", 35),
+    P5V("A ATK", 0), P5V("A DEC", 60), P5V("A SUS", 127), P5V("A REL", 35),
+    P5V("PM ENV", 0), P5V("PM B", 0), P5F("PM FREQ", 0), P5F("PM PW", 0),
+    P5F("PM FLT", 0), P5V("LFO RATE", 0), P5V("LFO INI", 0), P5F("LFO SAW", 0),
+    P5F("LFO TRI", 0), P5F("LFO PLS", 0), P5V("WHL MIX", 0), P5F("WHL FA", 0),
+    P5F("WHL FB", 0), P5F("WHL PWA", 0), P5F("WHL PWB", 0), P5F("WHL FLT", 0),
+    P5F("PRS FLT", 0), P5F("PRS LFO", 0), P5F("VEL FLT", 0), P5F("VEL AMP", 0),
+    P5V("GLIDE", 0), P5V("VINTAGE", 0), {"FLT REV", N_P5REV, 0, 1, 1, F_ENUM, 0}, P5F("REL ON", 1),
+};
+
+/* a preset's patch: P5 INIT, the built-in sound's changes, or the imported sound as it came */
+static void p5_make_raw(uint8_t *raw, uint32_t pi)
+{
+    p5_patch_t p;
+    p5_patch_init(&p);
+    if (pi >= P5_NTP)                           /* an imported sound: its patch as it came */
+        memcpy(p.raw, PRO5_BANK[pi - P5_NTP], P5_RAW_MAX);
+    else if (pi)
+        for (const uint8_t *k = P5_KV[pi - 1u]; *k != 255u; k += 2)
+            p.raw[k[0]] = k[1];
+    memcpy(raw, p.raw, P5_RAW_MAX);
+}
+/* the slots of a preset (ui.c preset_fill, after the defaults): a switch is on when the patch's byte is not 0 */
+static void p5_seed(int16_t *p, uint32_t pi)
+{
+    uint8_t raw[P5_RAW_MAX];
+    uint32_t k;
+    p5_make_raw(raw, pi < P5_NALL ? pi : 0u);
+    for (k = 0; k < NXSLOT; k++) {
+        const param_desc_t *d = &P5_X[k];
+        int32_t v = raw[P5_XMAP[k]];
+        p[P_X0 + k] = (int16_t)(d->max == 1 ? (v != 0) : clamp(v, d->min, d->max));
+    }
+}
+/* the track's patch: its preset's bytes (the ones the slots do not hold), the slots over them */
 static const uint8_t *p5_raw(const track_t *t)
 {
     p5_part_t *s = p5_part_of(t);
-    uint32_t pi = t->preset < P5_NALL ? t->preset : 0u;
+    uint32_t pi = t->preset < P5_NALL ? t->preset : 0u, k;
     if (s->raw_for != pi + 1u) {
-        p5_patch_t p;
-        p5_patch_init(&p);
-        if (pi >= P5_NTP)                       /* an imported sound: its patch as it came */
-            memcpy(p.raw, PRO5_BANK[pi - P5_NTP], P5_RAW_MAX);
-        else if (pi)
-            for (const uint8_t *k = P5_KV[pi - 1u]; *k != 255u; k += 2)
-                p.raw[k[0]] = k[1];
-        memcpy(s->raw, p.raw, P5_RAW_MAX);
+        p5_make_raw(s->raw, pi);
         s->raw_for = (uint8_t)(pi + 1u);
         s->base_valid = 0;
     }
+    for (k = 0; k < NXSLOT; k++)
+        s->raw[P5_XMAP[k]] = (uint8_t)clamp(t->p[P_X0 + k], 0, 127);
     return s->raw;
 }
 
@@ -579,4 +636,8 @@ static const engine_t ENG_PRO5 = {
     .block = p5_block,
     .post = p5_post,
     .knob = {P_E0, P_E1, P_E6, P_E7},
+    .seed = p5_seed,
+    .xedit = P5_X,
+    .xtitle = P5_XT,
+    .nx = NXSLOT,
 };

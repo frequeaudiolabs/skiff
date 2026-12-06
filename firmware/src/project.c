@@ -205,9 +205,14 @@ static const proj_fmt_t PROJ_SKF3 = {PROJ_MAGIC3, PROJ_STORE3, 6u, PROJ_SCENES, 
 #define PROJ_LAYOUT4 1u
 #define PROJ_ENT4 10u
 static const proj_fmt_t PROJ_SKF4 = {PROJ_MAGIC4, PROJ_STORE4, 6u, PROJ_SCENES, 1u};
+/* (Skiff) SKF5: SKF4's layout in a larger record (3072 bytes, the same sections in the same order; the name and the hash at its
+ * end): the engine slots (P_X0..: 52 values a track) do not fit SKF4's 2560. A save writes SKF5; SKF4 records still load */
+#define PROJ_MAGIC5 0x534B4635u
+#define PROJ_STORE5 3072u
+static const proj_fmt_t PROJ_SKF5 = {PROJ_MAGIC5, PROJ_STORE5, 6u, PROJ_SCENES, 1u};
 _Static_assert(PROJ_ENT4 + NTRK * (NENT * 4u + 1u) + PROJ_SCENES + 2u + 1u + DV_NLANE * 11u + NTRK * FM6_PACKED +
-               1u + 2u * GSID_COUNT + NTRK * (4u + SID_COUNT) + PROJ_NAME_LEN + 4u <= PROJ_STORE4, "SKF4 holds it all");
-#define PROJ_SKF (&PROJ_SKF4)                  /* the format a save writes */
+               1u + 2u * GSID_COUNT + NTRK * (4u + SID_COUNT) + PROJ_NAME_LEN + 4u <= PROJ_STORE5, "SKF5 holds it all");
+#define PROJ_SKF (&PROJ_SKF5)                  /* the format a save writes */
 #define PROJ_NAME_AT(f) ((f)->size - 4u - PROJ_NAME_LEN)
 #define PROJ_FM6_AT(f) (PROJ_NAME_AT(f) - (f)->nt * FM6_PACKED)
 #define PROJ_DX_MARK 0x58u                    /* ('X') the kit follows */
@@ -226,7 +231,7 @@ _Static_assert(P_COUNT >= PROJ_NP && PROJ_NX <= PROJ_PX_MAX, "the parameters pas
 _Static_assert(68u + 6u * (PROJ_NP + 2u + NENT * 2u + 1u) + PROJ_SCENES <=
                PROJ_STORE3 - 4u - PROJ_NAME_LEN - 6u * FM6_PACKED - 1u - DV_NLANE * 11u - 2u - 6u * PROJ_PX_MAX,
                "SKF3's tracks, lists and scenes end before its PX block");
-typedef union { uint32_t align; uint8_t raw[FELUCCA_LEGACY ? PROJ_STORE_SIZE : PROJ_STORE4]; } project_store_t;   /* ((2.0)
+typedef union { uint32_t align; uint8_t raw[FELUCCA_LEGACY ? PROJ_STORE_SIZE : PROJ_STORE5]; } project_store_t;   /* ((2.0)
                                                 * SKF4's, the largest record it reads; the converter's SKF1) */
 _Static_assert(PROJ_NG_V2 == 27u && G_COUNT >= PROJ_NG_V2, "the fixed layouts (FUN1 .. FUN7, SKF1 .. SKF3) hold the "
                "first 27 globals at their places; (2.5) one added since only SKF4 holds, by GSID");
@@ -642,7 +647,7 @@ static int proj_import(project_t *q, const void *b, int n)
     if (!proj_import_any(q, b, n) || !proj_engines_ok(q))
         return 0;
 #if FELUCCA_LEGACY
-    if (proj_fmt_of(b, n) != &PROJ_SKF3 && proj_fmt_of(b, n) != &PROJ_SKF4 &&   /* (Skiff phase 9) the CHORUS MODE */
+    if (proj_fmt_of(b, n) != &PROJ_SKF3 && proj_fmt_of(b, n) != &PROJ_SKF4 && proj_fmt_of(b, n) != &PROJ_SKF5 &&   /* (Skiff phase 9) the CHORUS MODE */
         (q->g[G_CMODE] || q->g[G_CFDBK])) {
         q->g[G_CMODE] = q->g[G_CFDBK] = 0;          /* and FEEDBACK: in an older format the old GM drum part's level */
         q->sum = proj_sum(q);                       /* and reverb send, read above: as at power-on) */
@@ -666,7 +671,7 @@ static void proj_ent_none(project_t *q);
 static const proj_fmt_t *proj_fmt_of(const void *b, int n)
 {
     const uint32_t *w = (const uint32_t *)b;
-    const proj_fmt_t *f = n < 8 ? 0 : w[0] == PROJ_MAGIC4 ? &PROJ_SKF4 : w[0] == PROJ_MAGIC3 ? &PROJ_SKF3 :
+    const proj_fmt_t *f = n < 8 ? 0 : w[0] == PROJ_MAGIC5 ? &PROJ_SKF5 : w[0] == PROJ_MAGIC4 ? &PROJ_SKF4 : w[0] == PROJ_MAGIC3 ? &PROJ_SKF3 :
                           FELUCCA_LEGACY && w[0] == PROJ_MAGIC2 ? &PROJ_SKF2 : 0;
     return f && n >= (int)f->size && w[1] == f->size ? f : 0;
 }
@@ -1013,7 +1018,7 @@ static void proj_ent_none(project_t *q)          /* a project of a format before
 }
 #endif
 /* (2.0) q -> an SKF4 record (see the top; no steps or motion: the patterns hold them); 0 for a value it can't hold */
-static int proj_pack4(project_store_t *out, const project_t *q)
+static int proj_pack4(project_store_t *out, const project_t *q, const proj_fmt_t *f)
 {
     uint8_t *b = out->raw;
     uint32_t pos = PROJ_ENT4, t, e, n, sum;
@@ -1021,7 +1026,7 @@ static int proj_pack4(project_store_t *out, const project_t *q)
         for (e = 0; e < FM6_PACKED; e++)
             if (q->fm6[t][e] > 127u) return 0;
     if (!proj_ent_ok(q)) return 0;
-    memset(out, 0, sizeof *out); memcpy(b, &PROJ_SKF4.magic, 4); memcpy(b + 4, &PROJ_SKF4.size, 4);
+    memset(out, 0, sizeof *out); memcpy(b, &f->magic, 4); memcpy(b + 4, &f->size, 4);
     b[8] = PROJ_LAYOUT4;
     for (t = 0; t < NTRK; t++)
         for (e = 0; e < NENT; e++, pos += 4u) {            /* (+2, +3: the entry's sound, #30) */
@@ -1047,17 +1052,17 @@ static int proj_pack4(project_store_t *out, const project_t *q)
     }
     {
         char nm[PROJ_NAME_LEN + 1u];
-        memcpy(b + PROJ_NAME_AT(&PROJ_SKF4), nm, proj_name_get(nm, (const uint8_t *)q->name));
+        memcpy(b + PROJ_NAME_AT(f), nm, proj_name_get(nm, (const uint8_t *)q->name));
     }
-    sum = proj_hash(b, PROJ_STORE4 - 4u); memcpy(b + PROJ_STORE4 - 4u, &sum, 4);
+    sum = proj_hash(b, f->size - 4u); memcpy(b + f->size - 4u, &sum, 4);
     return 1;
 }
 /* (2.0) an SKF4 record (its magic and size checked: proj_fmt_of) -> q; 0 if it is not one this firmware reads */
-static int proj_unpack4(project_t *q, const uint8_t *b)
+static int proj_unpack4(project_t *q, const uint8_t *b, const proj_fmt_t *f)
 {
-    uint32_t pos = PROJ_ENT4, end = PROJ_NAME_AT(&PROJ_SKF4), t, e, n, sum;
-    memcpy(&sum, b + PROJ_STORE4 - 4u, 4);
-    if (b[8] != PROJ_LAYOUT4 || sum != proj_hash(b, PROJ_STORE4 - 4u)) return 0;
+    uint32_t pos = PROJ_ENT4, end = PROJ_NAME_AT(f), t, e, n, sum;
+    memcpy(&sum, b + f->size - 4u, 4);
+    if (b[8] != PROJ_LAYOUT4 || sum != proj_hash(b, f->size - 4u)) return 0;
     memset(q, 0, sizeof *q); q->magic = PROJ_MAGIC; q->size = sizeof *q;
     q->parts = PROJ_PARTS; q->phys = PROJ_PHYS;
     for (t = 0; t < NTRK; t++)
@@ -1117,7 +1122,7 @@ static int proj_pack2(project_store_t *out, const project_t *q, const proj_fmt_t
 {
     uint8_t *b = out->raw;
     uint32_t pos = 68u, t, i, sum;
-    if (f == &PROJ_SKF4) return proj_pack4(out, q);
+    if (f == &PROJ_SKF4 || f == &PROJ_SKF5) return proj_pack4(out, q, f);
     if (f->nt > NTRK || f->sc > PROJ_SCENES) return 0;
     for (t = 0; t < f->nt; t++)
         for (i = 0; i < FM6_PACKED; i++)
@@ -1177,7 +1182,7 @@ static uint32_t proj_slot_refs(uint32_t id)
         const uint8_t *b = ps->raw;
         const proj_fmt_t *f = proj_fmt_of(b, sizeof *ps);
         np = b[66];
-        if (f == &PROJ_SKF4)
+        if (f == &PROJ_SKF4 || f == &PROJ_SKF5)
             off = PROJ_ENT4, w = 4u;
         else if (!f || np < 8u || np > P_COUNT)
             continue;
@@ -1193,7 +1198,7 @@ static uint32_t proj_slot_refs(uint32_t id)
 static int proj_unpack2(project_t *q, const uint8_t *b, const proj_fmt_t *f)
 {
     uint32_t pos = 68u, t, i, magic, size, sum, np = b[66];
-    if (f == &PROJ_SKF4) return proj_unpack4(q, b);
+    if (f == &PROJ_SKF4 || f == &PROJ_SKF5) return proj_unpack4(q, b, f);
     memcpy(&magic, b, 4); memcpy(&size, b + 4, 4); memcpy(&sum, b + f->size - 4u, 4);
     if (f->nt > NTRK || f->sc > PROJ_SCENES || magic != f->magic || size != f->size ||
         sum != proj_hash(b, f->size - 4u) || np < 8u || np > P_COUNT ||
