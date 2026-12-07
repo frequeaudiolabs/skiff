@@ -1431,7 +1431,7 @@ static void micro_gc(track_t *t, uint32_t i)
 {
     uint32_t j, d = mic_divs(t, i);
     for (j = 0; j < d; j++)
-        if (mic_d[trk_index(t)][i][j].vel)
+        if (mic[trk_index(t)].d[i][j].vel)
             return;
     if (!d)
         return;
@@ -2726,6 +2726,10 @@ static void ui_input(void)
     if (notes && slice_page_on())                       /* SLICES: a key picks the slice it plays */
         slice_keys_pick(notes);
 #endif
+    if (mic_big) {                                      /* ((Micro) a pattern kept without all its steps in parts) */
+        mic_big = 0;
+        ui_message("MICRO TOO BIG: PARTLY SAVED");
+    }
     if (rdm_req) {                                      /* (SEL redesign) a key with RDM on: a new random fill */
         uint32_t ri = (uint32_t)rdm_req - 1u;
         rdm_req = 0;

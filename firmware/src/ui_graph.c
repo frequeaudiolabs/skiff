@@ -690,7 +690,7 @@ static void graph_roll(const track_t *t, uint16_t c)
 static void graph_micro(const track_t *t, uint16_t c)
 {
     uint32_t i = ui.cursor, d = mic_divs(t, i), dd = d ? d : 1u, j;
-    const mic_t *m = i < MIC_STEPS ? mic_d[trk_index(t)][i] : 0;
+    const mic_t *m = i < MIC_STEPS ? mic[trk_index(t)].d[i] : 0;
     int32_t lo = 127, hi = 0, mlo, r, ybot = PR_Y0 + PR_ROWS * PR_RH, gw = 16 * PR_CW, sel = -1;
     uint32_t mask = scale_mask(t);
     char nb[16];
@@ -1801,7 +1801,7 @@ static uint32_t graph_signature(void)
         h = (h ^ (n + 1u) * 40503u ^ ev_row(n) * 2654435761u ^ ((uint32_t)ui.ev_step << 8 | ui.ev_id) * 104729u) * 16777619u;
     }
     if (pg->graph == GR_MICRO) {                       /* (Micro) the part picked, its notes, the playing one */
-        const uint8_t *mp = (const uint8_t *)mic_d[trk_index(t)][ui.cursor % MIC_STEPS];
+        const uint8_t *mp = (const uint8_t *)mic[trk_index(t)].d[ui.cursor % MIC_STEPS];
         for (i = 0; i < MIC_MAX * 3u; i++)
             h = (h ^ mp[i]) * 16777619u;
         h = (h ^ (mic_divs(t, ui.cursor) + 1u) * 40503u ^ (uint32_t)mic_cur * 104729u ^ ui.cursor * 2654435761u) * 16777619u;

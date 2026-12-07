@@ -56,6 +56,7 @@ static int bk_ver(uint32_t v) { return v == BK_VER || v == BK_VER2 || v == BK_VE
 #define BK_CUR ((BK_SONGS > 1u) ? bk_song % BK_SONGS : 0u)   /* the song the music works in (project.c bk_song) */
 #define BK_NONE 0xFFu
 #define BK_MAGIC 0x31424B53u                       /* "SKB1" */
+_Static_assert(MIC_MOT_AT == BK_MOT, "micro.c keeps its steps after the events");
 _Static_assert(BK_REC == 888u && BK_LEN <= 4096u - 256u && BK_CHUNKS + 4u <= BK_NSECT && BK_SONGS * BK_CHUNKS < 255u,
                "pattern bank layout");
 typedef struct { uint32_t magic, chunk, seq, len, sum, rsv[2], hsum; } bk_hdr_t;   /* at a sector's 0 */
@@ -306,7 +307,10 @@ static int bk_pack(uint8_t *r, const track_t *t)
     uint32_t i;
     for (i = 0; i < 5u; i++)
         tv[i] = motion_base_value(t, BK_TIME[i]);
-    return bk_pack_raw(r, trk_index(t), t->step, tv, &motion, motion_enabled(t));
+    if (!bk_pack_raw(r, trk_index(t), t->step, tv, &motion, motion_enabled(t)))
+        return 0;
+    mic_put(r, BK_REC, &mic[trk_index(t)]);        /* ((Micro) its steps in parts, after the events) */
+    return 1;
 }
 
 /* chunk c as it is now -> bk_buf (never saved: all empty): 0, 2 a flash error */
@@ -879,7 +883,7 @@ static __attribute__((noinline)) void take_part(uint32_t k, uint32_t j, uint32_t
     memcpy(undo.p, t->p, sizeof undo.p);
     undo.pid = (uint8_t)(id + 1u);
     if (!bk_pack_raw(bk_rec, k, tmp, v, &ms, (ms.on >> k) & 1u) || pat_decode(t, id, undo.step, v, &undo.motion_backup) ||
-        pat_keep_rec(id, bk_rec)) {
+        (mic_copy(bk_rec, bk_buf, BK_REC), 0) || pat_keep_rec(id, bk_rec)) {   /* ((Micro) its steps in parts kept) */
         undo.trk = 0;                              /* (not kept: nothing to undo) */
         return;
     }
@@ -896,11 +900,13 @@ static __attribute__((noinline)) void take_part(uint32_t k, uint32_t j, uint32_t
     *moves += mm;
     bk.gen++;
 }
-static void rec_motion_of(uint8_t *r, uint32_t id)  /* pattern id's stored automation into record r (motion_lost) */
+static void rec_motion_of(uint8_t *r, uint32_t id, const mic_set_t *m)   /* pattern id's stored automation into record r */
 {
-    if (!pat_read(id, bk_buf)) {
+    if (!pat_read(id, bk_buf)) {                   /* (motion_lost; the steps in parts follow the events: (Micro) mic_put) */
         r[7] = bk_buf[7];
-        memcpy(r + BK_MOT, bk_buf + BK_MOT, BK_REC - BK_MOT);
+        memset(r + BK_MOT, 0, BK_REC - BK_MOT);
+        memcpy(r + BK_MOT, bk_buf + BK_MOT, (uint32_t)(bk_buf[7] & 127u) * 4u);
+        mic_put(r, BK_REC, m);
     }
     bk_bufc = 0;
 }
@@ -912,7 +918,7 @@ static int trk_rec(uint32_t k)
     if (!bk_pack(bk_rec, &trk[k]))
         return 0;
     if (((motion_lost >> k) & 1u) && trk_pid[k])
-        rec_motion_of(bk_rec, trk_pid[k] - 1u);
+        rec_motion_of(bk_rec, trk_pid[k] - 1u, &mic[k]);
     return 1;
 }
 /* new pattern id (kept already) is track k's: named by the entry the track is on (that one naming another: the first
@@ -996,6 +1002,8 @@ static int pat_load(track_t *t, uint32_t id)
     memcpy(t->step, st, sizeof st);
     for (i = 0; i < 5u; i++)
         t->p[BK_TIME[i]] = v[i];
+    mic_get(&mic[k], bk_buf, BK_REC);              /* ((Micro) its steps in parts: pat_decode left the record in bk_buf) */
+    mic_run[k] = 0;
     fm1_irq_on();
     full = motion_replace_track(t, &ms) != 0;
     if (full)
@@ -1227,9 +1235,10 @@ static void bank_poll_trk(uint32_t k)
         return;
     if (!q->same && (trk_pid[k] || !q_empty(q)) &&     /* ((2.0.3, #71) the same pattern: nothing went out) */
         bk_pack_raw(bk_rec, k, q->step, q->time, &q->motion, (q->motion.on >> k) & 1u)) {
+        mic_put(bk_rec, BK_REC, &q->mic);            /* ((Micro) the pattern that went out: its steps in parts) */
         id = trk_pid[k] ? trk_pid[k] - 1u : pool_alloc();   /* (a new pattern went out: the first free id) */
         if (trk_pid[k] && ((motion_lost >> k) & 1u))
-            rec_motion_of(bk_rec, id);
+            rec_motion_of(bk_rec, id, &q->mic);
         if (trk_pid[k] && proj_hash(bk_rec, BK_REC) == trk_sig[k])
             ;                                      /* (unchanged since it came in) */
         else if (id == NPAT || (rc = pat_keep_now(id, bk_rec)) != 0) {
@@ -1303,9 +1312,12 @@ static int stage_entry(uint32_t k, uint32_t e, uint32_t m, uint32_t adv, uint32_
         for (i = 0; i < 5u; i++)                   /* ((2.0.2) GATE the default, as ent_go's) */
             q->time[i] = BK_TIME[i] == P_SGATE ? TP[P_SGATE].def : motion_base_value(t, BK_TIME[i]);
         memset(&q->motion, 0, sizeof q->motion);
+        memset(&q->mic, 0, sizeof q->mic);         /* ((Micro) a rest: no steps in parts) */
         id = PAT_NONE;
     } else if (id == PAT_NONE || pat_decode(t, id, q->step, q->time, &q->motion))
         return 1;
+    else
+        mic_get(&q->mic, bk_buf, BK_REC);          /* ((Micro) its steps in parts: pat_decode left the record in bk_buf) */
     same = id != PAT_NONE && id == trk_pat(k);     /* ((2.0.3, #71) the pattern the track is on: it goes on as the
                                                     * track has it, edits made before or after this copy (launch_swap) */
     if (!same && motion.count - motion_count(t) + q->motion.count > MOTION_MAX) {
@@ -1314,8 +1326,9 @@ static int stage_entry(uint32_t k, uint32_t e, uint32_t m, uint32_t adv, uint32_
     }
     q_sig[k] = 0;                                  /* (the track's sig once it is in: as trk_keep packs it then) */
     if (bk_pack_raw(bk_rec, k, q->step, q->time, &q->motion, (q->motion.on >> k) & 1u)) {
+        mic_put(bk_rec, BK_REC, &q->mic);            /* ((Micro) .. with its steps in parts, as trk_keep packs it once it is in) */
         if (full)
-            rec_motion_of(bk_rec, id);
+            rec_motion_of(bk_rec, id, &q->mic);
         q_sig[k] = proj_hash(bk_rec, BK_REC);
     }
     q->slot = (uint8_t)e;

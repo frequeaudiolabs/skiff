@@ -11,8 +11,12 @@ typedef struct {
     uint8_t vel;                 /* 0: no note starts here */
     uint8_t len;                 /* its length in parts, 1.. (to the end of the step at most) */
 } mic_t;
-static mic_t mic_d[NTRK][MIC_STEPS][MIC_MAX];
-static uint8_t mic_div[NTRK][MIC_STEPS];         /* parts of the step: 0 none (the step as ever), else 1..MIC_MAX */
+typedef struct {                                 /* a track's steps in parts (the working copy; the launch queue's too: launch.c) */
+    mic_t d[MIC_STEPS][MIC_MAX];
+    uint8_t div[MIC_STEPS];                      /* parts of the step: 0 none (the step as ever), else 1..MIC_MAX */
+    uint16_t made;                               /* bit i: step i was empty and the division gave it its note (back to empty at 0 parts) */
+} mic_set_t;
+static mic_set_t mic[NTRK];
 static uint8_t mic_run[NTRK], mic_step[NTRK], mic_next[NTRK];   /* the step playing in parts, the next part to start */
 static uint8_t mic_cur;                          /* the part the micro page has selected */
 static uint32_t micro_gate;                      /* seq_step: the gate of a part (0: the step's own) */
@@ -20,18 +24,17 @@ static uint32_t micro_gate;                      /* seq_step: the gate of a part
 /* a project loaded or started: no step in parts (phase 1: they are not stored with it) */
 static void mic_clear_all(void)
 {
-    memset(mic_d, 0, sizeof mic_d);
-    memset(mic_div, 0, sizeof mic_div);
+    memset(mic, 0, sizeof mic);
     memset(mic_run, 0, sizeof mic_run);
     mic_cur = 0;
 }
-static uint32_t mic_on(const track_t *t, uint32_t i) { return i < MIC_STEPS && mic_div[trk_index(t)][i] != 0u; }
-static uint32_t mic_divs(const track_t *t, uint32_t i) { return i < MIC_STEPS ? mic_div[trk_index(t)][i] : 0u; }
+static uint32_t mic_on(const track_t *t, uint32_t i) { return i < MIC_STEPS && mic[trk_index(t)].div[i] != 0u; }
+static uint32_t mic_divs(const track_t *t, uint32_t i) { return i < MIC_STEPS ? mic[trk_index(t)].div[i] : 0u; }
 
 /* the part j's note of step i started here? (a note starts at its part), else -1: the one that covers j, or MIC_MAX */
 static uint32_t mic_at(const track_t *t, uint32_t i, uint32_t j)
 {
-    const mic_t *m = mic_d[trk_index(t)][i % MIC_STEPS];
+    const mic_t *m = mic[trk_index(t)].d[i % MIC_STEPS];
     uint32_t d = mic_divs(t, i), q;
     if (j < d && m[j].vel)
         return j;
@@ -50,8 +53,8 @@ static void mic_set_div(track_t *t, uint32_t i, uint32_t n)
     uint32_t d, j, q;
     if (i >= MIC_STEPS)
         return;
-    m = mic_d[trk_index(t)][i];
-    dv = &mic_div[trk_index(t)][i];
+    m = mic[trk_index(t)].d[i];
+    dv = &mic[trk_index(t)].div[i];
     d = *dv;
     n = n > MIC_MAX ? MIC_MAX : n;
     if (n == d)
@@ -59,15 +62,36 @@ static void mic_set_div(track_t *t, uint32_t i, uint32_t n)
     memcpy(old, m, sizeof old);
     memset(m, 0, sizeof old);
     *dv = (uint8_t)n;
-    if (!n)
-        return;
-    if (!d) {                                        /* the step's note, long */
-        const step_t *s = &t->step[i];
-        if (s->time == ST_NOTE && s->n) {
-            m[0].note = s->note[0];
-            m[0].vel = (uint8_t)(s->vel ? s->vel : 96u);
-            m[0].len = (uint8_t)n;
+    if (!n) {
+        if (mic[trk_index(t)].made >> i & 1u) {      /* the step the division made: empty again */
+            step_t *s = &t->step[i];
+            s->n = 0;
+            s->time = ST_REST;
+            s->flags = 0;
+            s->vel = 0;
+            s->hit = s->acc = 0;
+            s->probability = 0;
+            s->cond = 0;
         }
+        mic[trk_index(t)].made &= (uint16_t)~(1u << i);
+        return;
+    }
+    if (!d) {                                        /* the step's note, long (an empty step gets C4, velocity 96) */
+        step_t *s = &t->step[i];
+        if (!(s->time == ST_NOTE && s->n)) {
+            s->n = 1;
+            s->time = ST_NOTE;
+            s->flags = 0;
+            s->hit = s->acc = 0;
+            s->probability = 0;
+            s->cond = 0;
+            s->note[0] = 60;
+            s->vel = 96;
+            mic[trk_index(t)].made |= (uint16_t)(1u << i);
+        }
+        m[0].note = s->note[0];
+        m[0].vel = (uint8_t)(s->vel ? s->vel : 96u);
+        m[0].len = (uint8_t)n;
         mic_cur = 0;
         return;
     }
@@ -89,7 +113,7 @@ static void mic_set_div(track_t *t, uint32_t i, uint32_t n)
 static mic_t *mic_pick(track_t *t, uint32_t i, uint32_t make)
 {
     uint32_t d = mic_divs(t, i), j = mic_cur, q;
-    mic_t *m = mic_d[trk_index(t)][i % MIC_STEPS];
+    mic_t *m = mic[trk_index(t)].d[i % MIC_STEPS];
     if (!d)
         return 0;
     if (j >= d)
@@ -124,12 +148,12 @@ static void mic_length(track_t *t, uint32_t i, int32_t s)
     uint32_t j, d = mic_divs(t, i);
     if (!m)
         return;
-    j = (uint32_t)(m - mic_d[trk_index(t)][i % MIC_STEPS]);
+    j = (uint32_t)(m - mic[trk_index(t)].d[i % MIC_STEPS]);
     m->len = (uint8_t)clamp((int32_t)m->len + s, 1, (int32_t)(d - j));
 }
 static void mic_start(track_t *t, uint32_t i, int32_t s)   /* the note one part later (s > 0) or earlier, into a free place */
 {
-    mic_t *m = mic_pick(t, i, 0), *a = mic_d[trk_index(t)][i % MIC_STEPS];
+    mic_t *m = mic_pick(t, i, 0), *a = mic[trk_index(t)].d[i % MIC_STEPS];
     uint32_t j, d = mic_divs(t, i);
     int32_t nj;
     if (!m)
@@ -142,4 +166,127 @@ static void mic_start(track_t *t, uint32_t i, int32_t s)   /* the note one part 
     a[nj].len = (uint8_t)clamp((int32_t)a[nj].len, 1, (int32_t)d - nj);
     memset(m, 0, sizeof *m);
     mic_cur = (uint8_t)nj;
+}
+
+/* ---- (Micro, phase 2) kept with the pattern (bank.c): a pattern's record is BK_REC bytes whose motion area holds up to 64
+ * events of 4 bytes, the first r[7] & 127 of them used. The steps in parts go into the end of that area, which the
+ * events before do not need: a stream grown down from the record's last byte,
+ *   S[0] 'M', S[1] L (the bytes after the header), S[2] the xor of them, then L bytes: for each step in parts, in order,
+ *   (step << 4 | parts - 1), (notes | made << 7), and for each note (part << 4 | length - 1), pitch, velocity.
+ * A record without it (every one written before: those bytes are 0) has no step in parts. What does not fit beside the
+ * events (about 85 notes with none, fewer with the automation's) is left out, the later steps first, and mic_big says so
+ * ("MICRO TOO BIG"); the events always keep their place ---- */
+#define MIC_TAG 0x4Du
+#define MIC_MOT_AT 632u                          /* where the record's events start (bank.c BK_MOT, asserted there) */
+static uint8_t mic_big;                          /* a stream left something out: the UI says so once (mic_big_sig) */
+static uint32_t mic_big_sig;
+static uint32_t mic_room(const uint8_t *r, uint32_t rec)    /* the bytes of the record the events leave free */
+{
+    return rec - (MIC_MOT_AT + (uint32_t)(r[7] & 127u) * 4u);
+}
+/* the set m into record r (BK_REC bytes, its motion in place: its count r[7]) */
+static void mic_put(uint8_t *r, uint32_t rec, const mic_set_t *m)
+{
+    uint32_t room = mic_room(r, rec), len = 0, i, j, c, x = 0, h = 2166136261u, cut = 0;
+    uint8_t *s = r + rec - 1u;                       /* S[i] = r[rec - 1 - i] */
+    memset(r + rec - (room < 253u ? room : 253u), 0, room < 253u ? room : 253u);
+    if (room < 3u)
+        return;
+    for (i = 0; i < MIC_STEPS; i++) {
+        uint32_t d = m->div[i], n = 0, size;
+        if (!d)
+            continue;
+        for (j = 0; j < d; j++)
+            n += m->d[i][j].vel != 0u;
+        size = 2u + 3u * n;
+        if (3u + len + size > room || len + size > 253u) {
+            cut = 1;                                 /* (this and every later step: left out) */
+            break;
+        }
+        s[-(int32_t)(3u + len++)] = (uint8_t)(i << 4 | (d - 1u));
+        s[-(int32_t)(3u + len++)] = (uint8_t)(n | ((m->made >> i) & 1u) << 7);
+        for (j = 0; j < d; j++)
+            if (m->d[i][j].vel) {
+                s[-(int32_t)(3u + len++)] = (uint8_t)(j << 4 | (m->d[i][j].len - 1u));
+                s[-(int32_t)(3u + len++)] = m->d[i][j].note;
+                s[-(int32_t)(3u + len++)] = m->d[i][j].vel;
+            }
+    }
+    if (len) {
+        for (c = 0; c < len; c++)
+            x ^= s[-(int32_t)(3u + c)];
+        s[0] = MIC_TAG;
+        s[-1] = (uint8_t)len;
+        s[-2] = (uint8_t)x;
+    }
+    if (cut) {                                       /* (say so once for the same data) */
+        for (i = 0; i < MIC_STEPS; i++)
+            for (j = 0; j < MIC_MAX; j++)
+                h = (h ^ m->d[i][j].note ^ (uint32_t)m->d[i][j].vel << 8 ^ (uint32_t)m->d[i][j].len << 16) * 16777619u;
+        if (h != mic_big_sig) {
+            mic_big_sig = h;
+            mic_big = 1;
+        }
+    }
+}
+/* record src's stream (whole) into record dst's, when it holds together and fits beside dst's events: a pattern rewritten
+ * from steps and notes alone (bank.c take_part) keeps the steps in parts it had */
+static void mic_copy(uint8_t *dst, const uint8_t *src, uint32_t rec)
+{
+    const uint8_t *s = src + rec - 1u;
+    uint32_t len, x = 0, c, room = mic_room(dst, rec);
+    if (room < 5u || s[0] != MIC_TAG)
+        return;
+    len = s[-1];
+    for (c = 0; c < len && 3u + c < mic_room(src, rec); c++)
+        x ^= s[-(int32_t)(3u + c)];
+    if (c != len || x != s[-2])
+        return;
+    if (3u + len > room) {
+        mic_big = 1;                                 /* (the automation grew over it: left out) */
+        return;
+    }
+    memcpy(dst + rec - 3u - len, src + rec - 3u - len, 3u + len);
+}
+/* record r's stream into m (m all 0 when there is none, or a stream that does not hold together) */
+static void mic_get(mic_set_t *m, const uint8_t *r, uint32_t rec)
+{
+    const uint8_t *s = r + rec - 1u;
+    uint32_t room = mic_room(r, rec), len, x = 0, c, i, n, at = 0;
+    memset(m, 0, sizeof *m);
+    if (room < 5u || s[0] != MIC_TAG)
+        return;
+    len = s[-1];
+    if (3u + len > room)
+        return;
+    for (c = 0; c < len; c++)
+        x ^= s[-(int32_t)(3u + c)];
+    if (x != s[-2])
+        return;
+    while (at < len) {
+        uint32_t hd, nb, d, st;
+        if (at + 2u > len)
+            goto bad;
+        hd = s[-(int32_t)(3u + at++)];
+        nb = s[-(int32_t)(3u + at++)];
+        st = hd >> 4;
+        d = (hd & 15u) + 1u;
+        n = nb & 127u;
+        if (n > d || at + 3u * n > len || m->div[st])
+            goto bad;
+        m->div[st] = (uint8_t)d;
+        m->made = (uint16_t)(m->made | (nb >> 7) << st);
+        for (i = 0; i < n; i++) {
+            uint32_t pj = s[-(int32_t)(3u + at)] >> 4, pl = (s[-(int32_t)(3u + at)] & 15u) + 1u;
+            if (pj >= d || pj + pl > d || m->d[st][pj].vel || !s[-(int32_t)(3u + at + 2u)])
+                goto bad;
+            m->d[st][pj].len = (uint8_t)pl;
+            m->d[st][pj].note = s[-(int32_t)(3u + at + 1u)] & 127u;
+            m->d[st][pj].vel = s[-(int32_t)(3u + at + 2u)] & 127u;
+            at += 3u;
+        }
+    }
+    return;
+bad:
+    memset(m, 0, sizeof *m);                         /* (not a stream we wrote: no steps in parts) */
 }

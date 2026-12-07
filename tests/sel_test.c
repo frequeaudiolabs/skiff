@@ -108,32 +108,32 @@ int main(void)
         track_defaults_steps(t);
         t->step[0].time = ST_NOTE; t->step[0].n = 1; t->step[0].note[0] = 60; t->step[0].vel = 100;
         mic_set_div(t, 0, 4);
-        CHK(mic_divs(t, 0) == 4 && mic_d[0][0][0].vel == 100 && mic_d[0][0][0].len == 4 && mic_d[0][0][0].note == 60,
+        CHK(mic_divs(t, 0) == 4 && mic[0].d[0][0].vel == 100 && mic[0].d[0][0].len == 4 && mic[0].d[0][0].note == 60,
             "MICRO: 4 parts from a note step: one long note");
         mic_cur = 0; mic_length(t, 0, -2);
-        CHK(mic_d[0][0][0].len == 2, "MICRO: LENGTH 2");
+        CHK(mic[0].d[0][0].len == 2, "MICRO: LENGTH 2");
         mic_cur = 2; m = mic_pick(t, 0, 1); m->note = 64; m->len = 2; m->vel = 90;
         mic_cur = 3; m = mic_pick(t, 0, 1);
-        CHK(m == &mic_d[0][0][2] && m->note == 64, "MICRO: the note covering a part is the one picked");
+        CHK(m == &mic[0].d[0][2] && m->note == 64, "MICRO: the note covering a part is the one picked");
         mic_set_div(t, 0, 8);
-        CHK(mic_divs(t, 0) == 8 && mic_d[0][0][0].len == 4 && mic_d[0][0][4].note == 64 && mic_d[0][0][4].len == 4,
+        CHK(mic_divs(t, 0) == 8 && mic[0].d[0][0].len == 4 && mic[0].d[0][4].note == 64 && mic[0].d[0][4].len == 4,
             "MICRO: 4 -> 8 parts keeps the notes in proportion");
         mic_set_div(t, 0, 4);
         mic_cur = 0; mic_vel(t, 0, -200);
-        CHK(!mic_d[0][0][0].vel, "MICRO: VELOCITY 0 removes the note");
+        CHK(!mic[0].d[0][0].vel, "MICRO: VELOCITY 0 removes the note");
         mic_cur = 0; mic_pitch(t, 0, 7);
-        CHK(mic_d[0][0][0].vel == 96 && mic_d[0][0][0].note == 67, "MICRO: PITCH on an empty part makes a note");
+        CHK(mic[0].d[0][0].vel == 96 && mic[0].d[0][0].note == 67, "MICRO: PITCH on an empty part makes a note");
         mic_cur = 0; mic_start(t, 0, 1);
-        CHK(!mic_d[0][0][0].vel && mic_d[0][0][1].note == 67, "MICRO: START moves it one part");
+        CHK(!mic[0].d[0][0].vel && mic[0].d[0][1].note == 67, "MICRO: START moves it one part");
         mic_set_div(t, 0, 0);
-        CHK(!mic_divs(t, 0) && !mic_d[0][0][1].vel, "MICRO: 0 parts: the step as ever, data gone");
+        CHK(!mic_divs(t, 0) && !mic[0].d[0][1].vel, "MICRO: 0 parts: the step as ever, data gone");
         /* play: a one-step loop of 4 parts: 60, a rest, 64, 67, each a 1 part note */
         t->p[P_SLEN] = 1; t->p[P_SGATE] = 64; t->p[P_SSWING] = 0; song.g[G_SWING] = 0;
-        memset(mic_d[0][0], 0, sizeof mic_d[0][0]);
-        mic_div[0][0] = 4;
-        mic_d[0][0][0].note = 60; mic_d[0][0][0].vel = 100; mic_d[0][0][0].len = 1;
-        mic_d[0][0][2].note = 64; mic_d[0][0][2].vel = 100; mic_d[0][0][2].len = 1;
-        mic_d[0][0][3].note = 67; mic_d[0][0][3].vel = 100; mic_d[0][0][3].len = 1;
+        memset(mic[0].d[0], 0, sizeof mic[0].d[0]);
+        mic[0].div[0] = 4;
+        mic[0].d[0][0].note = 60; mic[0].d[0][0].vel = 100; mic[0].d[0][0].len = 1;
+        mic[0].d[0][2].note = 64; mic[0].d[0][2].vel = 100; mic[0].d[0][2].len = 1;
+        mic[0].d[0][3].note = 67; mic[0].d[0][3].vel = 100; mic[0].d[0][3].len = 1;
         seq_start();
         {
             uint32_t sl = step_samples(t, div_samples((uint32_t)t->p[P_SDIV]), 0), b, at[4] = {0}, n = 0, v0;
@@ -171,18 +171,18 @@ int main(void)
         btn_down(B_SEQ); frames(800);
         CHK(ui.layer == LAYER_SEQ, "SEQ held opens the layer");
         turn(EN_K1, 4); frame();
-        CHK(mic_divs(t2, 2) == 4 && mic_d[0][2][0].note == 62 && mic_d[0][2][0].len == 4, "SEQ held, KNOB 1: 4 parts of the step, its note long");
+        CHK(mic_divs(t2, 2) == 4 && mic[0].d[2][0].note == 62 && mic[0].d[2][0].len == 4, "SEQ held, KNOB 1: 4 parts of the step, its note long");
         memset(host_screen, 0, sizeof host_screen); ui.force = 1; ui_draw();
         turn(EN_K1, 40); frame();
         CHK(mic_divs(t2, 2) == 16, "  up to 16 parts");
         turn(EN_K1, -40); frame();
-        CHK(!mic_divs(t2, 2) && !mic_d[0][2][0].vel, "  down to 0: the step as ever");
+        CHK(!mic_divs(t2, 2) && !mic[0].d[2][0].vel, "  down to 0: the step as ever");
         turn(EN_K1, 4); frame();
         btn_up(B_SEQ); frames(300);                  /* (a layer letting go: its knobs are quiet a moment) */
         turn(EN_PRESET, 1); frame();
         turn(EN_K1, 2); frame();
         turn(EN_K3, 1); frame();
-        CHK(mic_cur == 1 && mic_d[0][2][0].note == 64 && mic_d[0][2][0].len == 4, "MICRO page: PRESETS the part, KNOB 1 the pitch of the note over it");
+        CHK(mic_cur == 1 && mic[0].d[2][0].note == 64 && mic[0].d[2][0].len == 4, "MICRO page: PRESETS the part, KNOB 1 the pitch of the note over it");
         memset(host_screen, 0, sizeof host_screen); ui.force = 1; ui_draw();
         go_title("NOTES"); frame();
     }
@@ -214,7 +214,7 @@ int main(void)
         go_title("MICRO"); frame();
         mic_cur = 0;
         press(B_EDIT); frames(300);
-        CHK(!mic_d[0][1][0].vel && mic_d[0][1][2].vel && mic_cur == 1 && mic_divs(t3, 1) == 4,
+        CHK(!mic[0].d[1][0].vel && mic[0].d[1][2].vel && mic_cur == 1 && mic_divs(t3, 1) == 4,
             "MICRO: REC + EDIT clears the part's note (the long one) and goes on to the next part");
         mic_cur = 2;
         press(B_EDIT); frames(300);
@@ -229,6 +229,26 @@ int main(void)
         go_title("MICRO"); frame();
         mic_cur = 0; mic_vel(t3, 3, -200);
         CHK(mic_divs(t3, 3) == 2, "MICRO: the step lives while a note is left (none yet here)");
+    }
+
+    /* (Micro) an empty step divided: it gets a note (white on NOTES); back to 0 parts: empty again */
+    {
+        track_t *t4;
+        mic_clear_all();
+        ui_power_on();
+        t4 = TSEL;
+        t4->p[P_VOICE] = V_POLY; t4->p[P_SLEN] = 16;
+        track_defaults_steps(t4);
+        mic_set_div(t4, 5, 4);
+        CHK(t4->step[5].time == ST_NOTE && t4->step[5].n == 1 && t4->step[5].note[0] == 60 && mic[0].d[5][0].vel == 96 &&
+            mic[0].d[5][0].len == 4, "MICRO: an empty step divided gets a note (C4), long over the parts");
+        mic_set_div(t4, 5, 8);
+        CHK(t4->step[5].n == 1 && mic_divs(t4, 5) == 8, "  another division keeps it");
+        mic_set_div(t4, 5, 0);
+        CHK(t4->step[5].n == 0 && t4->step[5].time == ST_REST && !mic_divs(t4, 5), "  0 parts: the step is empty again");
+        t4->step[6].time = ST_NOTE; t4->step[6].n = 1; t4->step[6].note[0] = 70; t4->step[6].vel = 50;
+        mic_set_div(t4, 6, 3); mic_set_div(t4, 6, 0);
+        CHK(t4->step[6].n == 1 && t4->step[6].note[0] == 70 && t4->step[6].vel == 50, "  a step that had a note keeps it at 0 parts");
     }
     printf(fails ? "sel_test: %d FAILED\n" : "sel_test: ok\n", fails);
     return fails != 0;

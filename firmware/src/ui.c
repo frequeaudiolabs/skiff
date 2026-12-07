@@ -1910,6 +1910,8 @@ static void undo_step(int redo)
 
 static void track_defaults_steps(track_t *t)
 {
+    memset(&mic[trk_index(t)], 0, sizeof mic[0]);    /* ((Micro) no steps in parts either) */
+    mic_run[trk_index(t)] = 0;
     uint32_t i;
     motion_reset(t);
     for (i = 0; i < NSTEP; i++)

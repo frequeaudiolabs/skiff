@@ -1106,7 +1106,7 @@ static void draw_columns(void)
         draw_column(0, "PITCH", val, "", m ? VR_LIVE : VR_DIM, -1, ICON_AUTO);
         str_cpy(val, "--", sizeof val);
         if (m) {
-            fmt_int(val, (int32_t)(m - mic_d[trk_index(t)][ui.cursor % MIC_STEPS]) + 1);
+            fmt_int(val, (int32_t)(m - mic[trk_index(t)].d[ui.cursor % MIC_STEPS]) + 1);
             fmt_kn(sl, -1, (int32_t)d);
         }
         draw_column(1, "START", val, sl, m ? VR_LIVE : VR_DIM, -1, ICON_AUTO);

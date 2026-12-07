@@ -1660,7 +1660,7 @@ static __attribute__((noinline)) void seq_micro(track_t *t, uint32_t period)
     }
     l = step_samples(t, period, i) / d;
     while (mic_next[k] < d && t->rat_pos >= (uint32_t)mic_next[k] * l) {
-        const mic_t *m = &mic_d[k][i][mic_next[k]];
+        const mic_t *m = &mic[k].d[i][mic_next[k]];
         j = mic_next[k]++;
         if (m->vel) {
             step_t ms = t->step[i];

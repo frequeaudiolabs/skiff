@@ -35,6 +35,7 @@ typedef struct {
     step_t step[NSTEP];                            /* the pattern (after the swap: the one it replaced) */
     int16_t time[5];                               /* .. its LEN DIV SWING GATE DIR */
     motion_store_t motion;                         /* .. its automation and locks (place: the track's), its on bit */
+    mic_set_t mic;                                 /* ((Micro) .. its steps in parts) */
 } launch_t;
 static launch_t launch_q[NTRK] __attribute__((section(".pool")));
 static motion_event_t launch_in[MOTION_MAX] __attribute__((section(".pool")));   /* (the swap's: off the ISR stack) */
@@ -153,6 +154,15 @@ static __attribute__((noinline)) void launch_swap(track_t *t)
             step_t s = t->step[i];
             t->step[i] = q->step[i];
             q->step[i] = s;
+        }
+        {                                          /* ((Micro) its steps in parts: the two swap, byte by byte */
+            uint8_t *a = (uint8_t *)&mic[k], *b = (uint8_t *)&q->mic;   /* (no copy of a set on the stack) */
+            for (i = 0; i < sizeof q->mic; i++) {
+                uint8_t x = a[i];
+                a[i] = b[i];
+                b[i] = x;
+            }
+            mic_run[k] = 0;
         }
         for (i = 0; i < 5u; i++) {
             int16_t v = t->p[LAUNCH_TIME[i]];
