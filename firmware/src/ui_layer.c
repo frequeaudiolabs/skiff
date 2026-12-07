@@ -57,7 +57,7 @@ static const layer_t LAYERS[LAYER_N] = {
     {B_GLO, LK_SET, FAM_HOME, "[GLO] SET", {{KC_PLAY, "RESTART"}, {KC_OCTDN, "UNDO"}, {KC_GLO, "DONE"}}},
     {B_SCL, LK_SET, FAM_SCL, "[SEL] SET", {{KC_KEYS, "ROOT"}, {KC_OCTDN, "UNDO"}, {KC_SCL, "DONE"}}},
     {B_EDIT, LK_SET, FAM_HOME, "[EDIT] SET", {{KC_KEYS, "ENGINE"}, {KC_OCTDN, "UNDO"}, {KC_EDIT, "DONE"}}},
-    {B_SEQ, LK_SET, FAM_SEQ, "[SEQ] TOOLS", {{KC_KEYS, "TOOLS"}, {KC_OCTDN, "UNDO"}, {KC_SEQ, "DONE"}}},
+    {B_SEQ, LK_SET, FAM_SEQ, "[SEQ] MICRO", {{KC_K1, "PARTS"}, {KC_OCTDN, "UNDO"}, {KC_SEQ, "DONE"}}},
     {B_REC, LK_SET, FAM_HOME, "[REC] SET", {{KC_KEYS, "RECORDING"}, {KC_OCTDN, "UNDO"}, {KC_REC, "DONE"}}},
     {B_ARP, LK_SET, FAM_HOME, "[ARP] PERFORM", {{KC_SELECT, "LAUNCH"}, {KC_PRESETS, "KEYS"}, {KC_OCTDN, "CANCEL"}}},   /* (Skiff;
                                                      * the footer drawn as the B mockup's: draw_layer; BLOCKS' header too:
@@ -607,12 +607,8 @@ static void layer_key(uint32_t l, uint32_t k)
         else if (!key_black(k) && p < BANK_SLOTS)
             perf_slot_key(k, p);                        /* ((2.0) the black keys: mute_keys) */
     } else if (l == LAYER_SEQ) {
-        if (!key_black(k))
-            tools_key(p);
-        else if (p < NLANE && drum_track(TSEL)) {
-            ui.lane = (uint8_t)p;                       /* (black keys 1..8: the lane, as on the grid) */
-            eu_lane(TSEL);                              /* ((1.3) EUCLID open: on that lane now) */
-        }
+        (void)p;                                        /* (Micro) SEQ held: the keys do nothing, KNOB 1 the parts */
+        (void)tools_key;
     }
 }
 /* each pass: the keys the layer got now; then GLO's solo: the tracks of its keys still held (perform.c) */
@@ -669,8 +665,11 @@ static void layer_knob(uint32_t k, int32_t s)
             rp_apply();
             lys.rp_dirty = 1;
         }
-    } else if (l == LAYER_SEQ && eu.on) {               /* ((1.3) EUCLID: HITS STEPS ROT; KNOB 4: none) */
-        eu_knob(TSEL, k, s);
+    } else if (l == LAYER_SEQ) {                        /* (Micro) KNOB 1: the parts of the cursor step (0: none) */
+        if (k == 0u && !drum_track(TSEL) && ui.cursor < MIC_STEPS) {
+            mic_set_div(TSEL, ui.cursor, (uint32_t)clamp((int32_t)mic_divs(TSEL, ui.cursor) + s, 0, (int32_t)MIC_MAX));
+            ui.force = 1;
+        }
     } else if (l) {                                     /* the page's knobs, wherever the page is */
         uint8_t h = ui.home, pg = ui.page;
         ui.home = 0;
@@ -1195,36 +1194,9 @@ static void layer_euclid(void)
 }
 static void layer_seq(void)
 {
-    uint32_t p, st = LS_OFF, drum = (uint32_t)drum_track(TSEL);
-    char n[3] = {0, 0, 0}, nm[8];
-    if (eu.on)
-        layer_euclid();
-    for (p = 0; p < TL_DOUBLE && !eu.on; p++) {
-        if (!tl_cell(TSEL, p))
-            continue;
-        n[0] = W_NOTE[p];
-        str_cpy(nm, TL_NAME[p], sizeof nm);
-        if (p >= TL_LCLR) {                             /* the lane's: "CLR BD" */
-            str_cpy(nm + str_len(nm), " ", 2);
-            str_cpy(nm + str_len(nm), drum_lane_abbr(TSEL, ui.lane), sizeof nm - str_len(nm));
-        }
-        lcell(LC_X(p % 4u), 4 + 32 * (int32_t)(p / 4u), 28, n, TL_ICON[p], nm, st);
-    }
-    for (p = 0; drum && p < NLANE; p++) {               /* the lanes (black keys 1..8): 8 cells of 18 px, 2 px apart */
-        int32_t x = 6 + 20 * (int32_t)p;
-        uint16_t ink, fill = lc_box(x, 100, 18, 18, lc_fill(p == ui.lane % NLANE ? LS_SEL : LS_OFF, &ink));
-        GFX_HOOK_ALIGN(x, 100, x + 18, 118, AL_HV, "tools lane cell name centred");
-        cv_text_in(x, 100 + CAP_IN(S, 18), 18, &AF_S, drum_lane_abbr(TSEL, p), ink, fill);
-    }
-    for (p = TL_DOUBLE; !eu.on && p < TL_N; p++) {     /* ((1.3) D5 DOUBLE (x2), E5 HALF (/2) at the row's end, */
-        int32_t x = 168 + 35 * (int32_t)(p - TL_DOUBLE);   /* 31 px each: the lanes' row has no room for their names) */
-        uint16_t ink, fill = lc_box(x, 100, 31, 18, lc_fill(st, &ink));
-        n[0] = W_NOTE[p];
-        GFX_HOOK_ALIGN(0, 100, 0, 118, AL_V, "tools resize cell on its middle");
-        cv_text_on(x + 5, 100 + CAP_IN(S, 18), &AF_S, n, fill == T_RAISE || fill == T_SURF ? T_MID : ink, fill);
-        GFX_HOOK_ALIGN(0, 100, 0, 118, AL_V, "tools resize cell on its middle");
-        cv_text_r(x + 26, 100 + CAP_IN(S, 18), &AF_S, p == TL_DOUBLE ? "x2" : "/2", ink, fill);
-    }
+    /* (Micro) SEQ held: no tools, no keys: KNOB 1 divides the cursor step into parts (micro.c), shown on the cards */
+    cv_text_in(0, 52, 240, &AF_S, "KNOB 1: PARTS OF THE STEP", T_DIM, T_BG);
+    cv_text_in(0, 66, 240, &AF_S, "SEQ > MICRO EDITS THEM", T_DIM, T_BG);
 }
 
 /* REC: a row a key (26 px, 4 apart): the key's cell (its note, icon and name), then CLEAR's track and what it holds,
@@ -1317,7 +1289,14 @@ static void layer_cards(uint32_t l)
             draw_column(c, RL_LABEL[c], rl_name(c, v), "", c < 2u && !v ? VR_DIM : VR_LIVE, (int32_t)v * 500, RL_ICON[c]);
         }
         draw_column(3, "FEEL", rec_feel ? "ON" : "OFF", "", rec_feel ? VR_LIVE : VR_DIM, rec_feel ? 1000 : 0, ICON_TIME);
-    } else if (l == LAYER_SEQ && eu.on) {               /* ((1.3) EUCLID: HITS STEPS ROT, the lane (DRUM)) */
+    } else if (l == LAYER_SEQ) {                        /* (Micro) PARTS of the cursor step */
+        uint32_t d = mic_divs(TSEL, ui.cursor);
+        if (d)
+            fmt_int(val, (int32_t)d);
+        draw_column(0, "PARTS", d ? val : "OFF", "", d ? VR_LIVE : VR_DIM, (int32_t)d * 1000 / (int32_t)MIC_MAX, ICON_STEPS);
+        for (c = 1; c < 4u; c++)
+            draw_column(c, "", "", "", VR_THEME, -1, ICON_NONE);
+    } else if (0) {                                     /* ((1.3) EUCLID: HITS STEPS ROT, the lane (DRUM)) */
         fmt_int(val, eu.hits);
         draw_column(0, "HITS", val, "", VR_LIVE, eu.steps ? eu.hits * 1000 / eu.steps : 0, ICON_PULSE);
         fmt_int(val, eu.steps);
@@ -1359,7 +1338,7 @@ static void draw_layer(void)
         sig += bank_gen() * 31u + launch_mode() * 5u + song.sel * 977u + perf_sig() * 131u +
                perf_scenes() * 1299709u + (scene_now() + 1u) * 15485863u + (uint32_t)stage_pending() * 32452843u;
     else if (l == LAYER_SEQ)
-        sig += (uint32_t)drum_track(TSEL) * 31u + ui.lane * 5u + (uint32_t)TSEL->p[P_E0] * 131u + song.sel * 977u +
+        sig += mic_divs(TSEL, ui.cursor) * 524287u + (uint32_t)drum_track(TSEL) * 31u + ui.lane * 5u + (uint32_t)TSEL->p[P_E0] * 131u + song.sel * 977u +
                (eu.on ? 7u + eu.hits * 13u + eu.steps * 1031u + eu.rot * 65537u + (uint32_t)TSEL->p[P_SLEN] * 257u : 0u);
     else
         sig += snd_id() * 31u + (uint32_t)preset_favorite() * 5u + up_gen * 101u + song.sel * 977u +

@@ -663,6 +663,8 @@ static int page_visible(uint32_t i)
         return TSEL->eng_req % NENGINES == sh->eng;
     if (PAGES[i].graph == GR_ARP || PAGES[i].graph == GR_ARP2)   /* (songs UX) the ARP button opens the SONG page: the */
         return 0;                                                 /* arpeggiator's pages are not offered */
+    if (PAGES[i].graph == GR_MICRO)                     /* (Micro) not on a kit */
+        return !e->oneshot;
     if (PAGES[i].graph == GR_LANES)
         return TSEL->eng_req % NENGINES == ENGI_DRUM;
     if (PAGES[i].graph == GR_LMIX)                      /* ((2.0, #36) a kit's: DRUM, DRUM-X) */

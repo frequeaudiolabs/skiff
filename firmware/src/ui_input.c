@@ -1418,9 +1418,47 @@ static void lock_clear(uint64_t held)
 }
 
 /* NOTES' knobs on a melodic track ((2.0) PRESETS the cursor): PITCH START LENGTH VELOCITY of the selection */
+/* (Micro) SEQ > MICRO's knobs: the part picked of the cursor step: PITCH, START (a part later or earlier), LENGTH, VELOCITY
+ * (0: the note is gone); a step with no division says how to divide it */
+static void micro_edit(uint32_t slot, int32_t steps)
+{
+    track_t *t = TSEL;
+    uint32_t i = ui.cursor;
+    if (!mic_divs(t, i)) {
+        ui_message(drum_track(t) ? "NO MICRO ON A KIT" : "SEQ HELD: KNOB 1 DIVIDES");
+        return;
+    }
+    if (slot == 0u)
+        mic_pitch(t, i, steps);
+    else if (slot == 1u)
+        mic_start(t, i, steps);
+    else if (slot == 2u)
+        mic_length(t, i, steps);
+    else
+        mic_vel(t, i, accel(EN_K4, steps, 126));
+    ui.force = 1;
+}
+/* .. its keys: the key's note (the SCALE, the octave) is the pitch of the part picked */
+static void micro_keys(uint32_t pressed)
+{
+    track_t *t = TSEL;
+    uint32_t k, i = ui.cursor;
+    for (k = 0; k < 27u && mic_divs(t, i); k++) {
+        uint32_t note = (pressed >> k) & 1u ? kb_map(t, k) : KB_SILENT;
+        mic_t *m;
+        if (note == KB_SILENT || !(m = mic_pick(t, i, 1)))
+            continue;
+        m->note = (uint8_t)note;
+        ui.force = 1;
+    }
+}
 static void step_edit(uint32_t slot, int32_t steps)
 {
     track_t *t = TSEL;
+    if (cur_page()->graph == GR_MICRO) {
+        micro_edit(slot, steps);
+        return;
+    }
     if (drum_track(t)) {
         grid_edit(slot, steps);
         return;
@@ -1986,6 +2024,11 @@ static void presets_turn(int32_t s)
     uint32_t g = pg->graph;
     if (ui.home || g == GR_BROWSE) {
         preset_step(s);
+    } else if (g == GR_MICRO) {                           /* (Micro) PRESETS: the part */
+        uint32_t d = mic_divs(TSEL, ui.cursor);
+        if (d)
+            mic_cur = (uint8_t)clamp((int32_t)mic_cur + s, 0, (int32_t)d - 1);
+        ui.force = 1;
     } else if (step_page(g) || g == GR_FEEL) {
         if (roll_on() && ui.entry_open) {
             entry_len(s);
@@ -2632,6 +2675,9 @@ static void ui_input(void)
     lock_keys();                                        /* (a grid key on a hit let go: the hit goes) */
     if (song.grid) {
         grid_keys(notes);
+    } else if (!ui.home && song.seq_mode && cur_page()->graph == GR_MICRO) {
+        if (notes)
+            micro_keys(notes);                          /* (Micro) */
     } else if (song.seq_mode && step_page(cur_page()->graph)) {   /* NOTES (not FEEL: its knobs only) */
         static uint32_t wr_hint_ms;                     /* (Skiff U1) "REC: WRITE STEPS" said last (0: never) */
         int armed = (song.rec >> song.sel) & 1u;

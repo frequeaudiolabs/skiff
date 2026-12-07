@@ -7270,7 +7270,7 @@ static int test_bpm_lock(void)
         ui.msg_t = 0; fm1_ms += 1200u;
         b0 = song.g[G_BPM];
         turn(EN_SELECT, 1);
-        ok &= str_eq(cur_page()->title, i ? "FEEL" : "ENV 2") && song.g[G_BPM] == b0 && !ui.msg_t && !ui.bpm_t;
+        ok &= str_eq(cur_page()->title, i ? "MICRO" : "ENV 2") && song.g[G_BPM] == b0 && !ui.msg_t && !ui.bpm_t;
     }
     bad += check("(Skiff phase 8) BPM LOCK ON: on a page SELECT turns the pages (ENV 2, FEEL), no tempo, no message", ok);
 
@@ -8638,10 +8638,12 @@ static int test_select_pages(void)
     go_title("NOTES"); frame();
     cur = ui.cursor;
     turn(EN_SELECT, 1);
-    ok = str_eq(cur_page()->title, "FEEL") && ui.cursor == cur;
-    turn(EN_SELECT, -1);
+    ok = str_eq(cur_page()->title, "MICRO") && ui.cursor == cur;
+    turn(EN_SELECT, 1);
+    ok &= str_eq(cur_page()->title, "FEEL") && ui.cursor == cur;
+    turn(EN_SELECT, -2);
     ok &= str_eq(cur_page()->title, "NOTES") && ui.cursor == cur;
-    bad += check("SELECT on the SEQ pages: NOTES, FEEL and back, the cursor kept", ok);
+    bad += check("SELECT on the SEQ pages: NOTES, MICRO, FEEL and back, the cursor kept", ok);
     go_home(); frame();
     ui.msg_t = 0; fm1_ms += 1200u;
     turn(EN_SELECT, 1);
@@ -9991,7 +9993,7 @@ int main(void)
     bad += test_fx_latch();
     bad += test_layer_lock();
     bad += test_rec_layer();
-    bad += test_seq_tools();
+    /* (Micro) SEQ held no longer has the tools: test_seq_tools retired */
     bad += test_menu_prefs();
     bad += test_style();
     bad += test_blocks();
@@ -10023,7 +10025,7 @@ int main(void)
     bad += test_notes_delete();
     bad += test_notes_overlap();
     bad += test_drum_lane_copy();
-    bad += test_tools_overlap();
+    /* (Micro) SEQ held no longer has the tools: test_tools_overlap retired */
     bad += test_rec_overlap();
     bad += test_mod_routes();
     bad += test_lock_src_seq();

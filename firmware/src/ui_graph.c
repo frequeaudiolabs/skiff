@@ -683,6 +683,64 @@ static void graph_roll(const track_t *t, uint16_t c)
         cv_text_r(PR_X0 + 16 * PR_CW, ybot + 2, &AF_S, sc, T_DIM, T_SURF);
     }
 }
+/* (Micro) SEQ > MICRO: the cursor step in its parts, the roll's rows and keys; the parts across the same width as the 16
+ * steps (a step with no division: its one note the whole width). PRESETS the part, the note under it lit */
+static void graph_micro(const track_t *t, uint16_t c)
+{
+    uint32_t i = ui.cursor, d = mic_divs(t, i), dd = d ? d : 1u, j;
+    const mic_t *m = i < MIC_STEPS ? mic_d[trk_index(t)][i] : 0;
+    int32_t lo = 127, hi = 0, mlo, r, ybot = PR_Y0 + PR_ROWS * PR_RH, gw = 16 * PR_CW, sel = -1;
+    uint32_t mask = scale_mask(t);
+    char nb[16];
+    for (j = 0; d && j < d; j++)
+        if (m[j].vel) {
+            lo = m[j].note < lo ? m[j].note : lo;
+            hi = m[j].note > hi ? m[j].note : hi;
+        }
+    if (hi < lo)
+        lo = hi = t->step[i].n ? t->step[i].note[0] : 60;
+    mlo = clamp((lo + hi + 1) / 2 - PR_ROWS / 2, 0, 128 - PR_ROWS);
+    for (r = 0; r < PR_ROWS; r++) {
+        int32_t n = mlo + PR_ROWS - 1 - r, y = PR_Y0 + r * PR_RH;
+        uint32_t pc = (uint32_t)n % 12u;
+        int in = mask == 0xFFFu ? !KEY_BLACK[pc] : (int)((mask >> ((uint32_t)(n - t->p[P_ROOT] + 120) % 12u)) & 1u);
+        if (in)
+            cv_rect(PR_X0, y, gw + 1, PR_RH, T_LANE);
+        cv_rect(PR_KX, y, KEY_BLACK[pc] ? 5 : 9, PR_RH - 1, KEY_BLACK[pc] ? T_DIM : T_RAISE);
+        if (pc == 0u) {
+            int32_t b[4];
+            cv_rect(PR_X0, y + PR_RH - 1, gw + 1, 1, T_RAISE);
+            note_name(nb, (uint32_t)n);
+            text_ink(&AF_S, nb, b);
+            cv_text_on(23 - b[2], y - 5, &AF_S, nb, T_DIM, T_SURF);
+        }
+    }
+    for (j = 0; j <= dd; j++)                         /* the part lines, the quarters brighter */
+        cv_rect(PR_X0 + (int32_t)(j * (uint32_t)gw / dd), PR_Y0, 1, ybot - PR_Y0, j % 4u || dd < 4u ? T_GRID : T_RAISE);
+    if (d)
+        j = mic_at(t, i, mic_cur < d ? mic_cur : d - 1u);
+    if (d && j < MIC_MAX)
+        sel = (int32_t)j;
+    for (j = 0; d && j < d; j++) {                    /* the notes */
+        int32_t x = PR_X0 + (int32_t)(j * (uint32_t)gw / d), x2 = PR_X0 + (int32_t)((j + m[j].len) * (uint32_t)gw / d);
+        if (!m[j].vel)
+            continue;
+        cv_rect(x + 1, PR_Y0 + (mlo + PR_ROWS - 1 - m[j].note) * PR_RH, x2 - x - 1, PR_RH - 1,
+                (int32_t)j == sel ? T_ACCENT : c);
+    }
+    if (!d && t->step[i].time == ST_NOTE && t->step[i].n)    /* no division: its note, the whole step */
+        cv_rect(PR_X0 + 1, PR_Y0 + (mlo + PR_ROWS - 1 - t->step[i].note[0]) * PR_RH, gw - 1, PR_RH - 1, T_ACCENT);
+    if (d) {                                          /* the part under the cursor framed */
+        int32_t x = PR_X0 + (int32_t)((mic_cur < d ? mic_cur : d - 1u) * (uint32_t)gw / d);
+        cv_frame(x, PR_Y0 - 2, gw / (int32_t)d + 1, ybot - PR_Y0 + 4, T_TEXT);
+    }
+    str_cpy(nb, "STEP ", 8);
+    fmt_int(nb + 5, (int32_t)i + 1);
+    str_cpy(nb + str_len(nb), d ? "  /" : "  OFF", 8);
+    if (d)
+        fmt_int(nb + str_len(nb), (int32_t)d);
+    cv_text_r(PR_X0 + gw, ybot + 2, &AF_S, nb, T_DIM, T_SURF);
+}
 /* SEQ > NOTES on a DRUM track: the grid, 8 lanes x the 16 steps of the page shown. Lanes by their two-letter
  * names (BD SD CP CH OH TM RS CB; CG CL CY on the other kits). A hit is a rounded square (accented: the
  * accent; a RATCH step's: its 2..4 parts as bars), an empty step a dot (brighter on the beats and on the selected lane); the selected lane is
@@ -1739,6 +1797,12 @@ static uint32_t graph_signature(void)
             h = (h ^ ((uint32_t)motion.event[idx[i]].place << 24 | (uint32_t)(motion.event[idx[i]].id | motion.event[idx[i]].lock << 8) << 15 |
                       (uint16_t)motion.event[idx[i]].value)) * 16777619u;
         h = (h ^ (n + 1u) * 40503u ^ ev_row(n) * 2654435761u ^ ((uint32_t)ui.ev_step << 8 | ui.ev_id) * 104729u) * 16777619u;
+    }
+    if (pg->graph == GR_MICRO) {                       /* (Micro) the part picked, its notes, the playing one */
+        const uint8_t *mp = (const uint8_t *)mic_d[trk_index(t)][ui.cursor % MIC_STEPS];
+        for (i = 0; i < MIC_MAX * 3u; i++)
+            h = (h ^ mp[i]) * 16777619u;
+        h = (h ^ (mic_divs(t, ui.cursor) + 1u) * 40503u ^ (uint32_t)mic_cur * 104729u ^ ui.cursor * 2654435761u) * 16777619u;
     }
 #if FELUCCA_SLICE
     if (pg->graph == GR_SLICES && slice_page_ok()) h ^= slice_sig();
@@ -2819,6 +2883,10 @@ static void draw_graph(void)
                 graph_grid(t, c);
             else
                 graph_tiles(t, c);
+            break;
+        case GR_MICRO:                               /* (Micro) */
+            cv_oy = pad;
+            graph_micro(t, c);
             break;
         case GR_ROLL:                                /* (Skiff 2.0) NOTES: the roll (a drum track: the grid) */
             cv_oy = pad;

@@ -97,6 +97,94 @@ int main(void)
         t->p[P_RDM] = 0; bad = 0;
         key_down(7); frame(); CHK(gates() > 0u, "RDM OFF: the key plays"); key_up(7); frame();
     }
+
+    /* (Micro) a step in parts: the data, then the sequencer plays the parts */
+    {
+        uint32_t seen60 = 0, seen64 = 0, seen67 = 0, f;
+        mic_t *m;
+        ui_power_on();
+        t = TSEL;
+        t->p[P_VOICE] = V_POLY; t->p[P_SLEN] = 16;
+        track_defaults_steps(t);
+        t->step[0].time = ST_NOTE; t->step[0].n = 1; t->step[0].note[0] = 60; t->step[0].vel = 100;
+        mic_set_div(t, 0, 4);
+        CHK(mic_divs(t, 0) == 4 && mic_d[0][0][0].vel == 100 && mic_d[0][0][0].len == 4 && mic_d[0][0][0].note == 60,
+            "MICRO: 4 parts from a note step: one long note");
+        mic_cur = 0; mic_length(t, 0, -2);
+        CHK(mic_d[0][0][0].len == 2, "MICRO: LENGTH 2");
+        mic_cur = 2; m = mic_pick(t, 0, 1); m->note = 64; m->len = 2; m->vel = 90;
+        mic_cur = 3; m = mic_pick(t, 0, 1);
+        CHK(m == &mic_d[0][0][2] && m->note == 64, "MICRO: the note covering a part is the one picked");
+        mic_set_div(t, 0, 8);
+        CHK(mic_divs(t, 0) == 8 && mic_d[0][0][0].len == 4 && mic_d[0][0][4].note == 64 && mic_d[0][0][4].len == 4,
+            "MICRO: 4 -> 8 parts keeps the notes in proportion");
+        mic_set_div(t, 0, 4);
+        mic_cur = 0; mic_vel(t, 0, -200);
+        CHK(!mic_d[0][0][0].vel, "MICRO: VELOCITY 0 removes the note");
+        mic_cur = 0; mic_pitch(t, 0, 7);
+        CHK(mic_d[0][0][0].vel == 96 && mic_d[0][0][0].note == 67, "MICRO: PITCH on an empty part makes a note");
+        mic_cur = 0; mic_start(t, 0, 1);
+        CHK(!mic_d[0][0][0].vel && mic_d[0][0][1].note == 67, "MICRO: START moves it one part");
+        mic_set_div(t, 0, 0);
+        CHK(!mic_divs(t, 0) && !mic_d[0][0][1].vel, "MICRO: 0 parts: the step as ever, data gone");
+        /* play: a one-step loop of 4 parts: 60, a rest, 64, 67, each a 1 part note */
+        t->p[P_SLEN] = 1; t->p[P_SGATE] = 64; t->p[P_SSWING] = 0; song.g[G_SWING] = 0;
+        memset(mic_d[0][0], 0, sizeof mic_d[0][0]);
+        mic_div[0][0] = 4;
+        mic_d[0][0][0].note = 60; mic_d[0][0][0].vel = 100; mic_d[0][0][0].len = 1;
+        mic_d[0][0][2].note = 64; mic_d[0][0][2].vel = 100; mic_d[0][0][2].len = 1;
+        mic_d[0][0][3].note = 67; mic_d[0][0][3].vel = 100; mic_d[0][0][3].len = 1;
+        seq_start();
+        {
+            uint32_t sl = step_samples(t, div_samples((uint32_t)t->p[P_SDIV]), 0), b, at[4] = {0}, n = 0, v0;
+            uint8_t nt[4] = {0};
+            for (b = 0; b < sl / CTL * 2u; b++) {
+                v0 = vage;
+                seq_tick(t, CTL);
+                for (; v0 < vage && n < 4u; v0++, n++) {
+                    at[n] = b * CTL;
+                    nt[n] = t->seq_n ? t->seq_notes[t->seq_n - 1u] : 0u;
+                }
+            }
+            CHK(n >= 3u && nt[0] == 60u && nt[1] == 64u && nt[2] == 67u, "MICRO: the parts play 60 64 67 in order");
+            CHK(n >= 3u && at[1] > at[0] + sl / 3u && at[1] < at[0] + sl * 2u / 3u + CTL, "MICRO: the third part starts half a step in");
+            CHK(n >= 3u && at[2] > at[1] + sl / 8u && at[2] < at[1] + sl / 3u, "MICRO: the fourth a part (a quarter step) later");
+        }
+    }
+
+    /* (Micro) the screens: SEQ page 2, the layer's KNOB 1, the micro page's knobs */
+    {
+        track_t *t2;
+        ui_power_on();
+        t2 = TSEL;
+        t2->p[P_VOICE] = V_POLY; t2->p[P_SLEN] = 16;
+        track_defaults_steps(t2);
+        t2->step[2].time = ST_NOTE; t2->step[2].n = 1; t2->step[2].note[0] = 62; t2->step[2].vel = 80;
+        go_title("NOTES"); frame();
+        ui.cursor = 2;
+        go_title("MICRO"); frame();
+        CHK(str_eq(cur_page()->title, "MICRO") && cur_page()->graph == GR_MICRO, "MICRO is SEQ page 2");
+        memset(host_screen, 0, sizeof host_screen); ui.force = 1; ui_draw();
+        turn(EN_K1, 1); frame();
+        CHK(!mic_divs(t2, 2), "MICRO page: no division: the knobs only say how");
+        btn_down(B_SEQ); frames(800);
+        CHK(ui.layer == LAYER_SEQ, "SEQ held opens the layer");
+        turn(EN_K1, 4); frame();
+        CHK(mic_divs(t2, 2) == 4 && mic_d[0][2][0].note == 62 && mic_d[0][2][0].len == 4, "SEQ held, KNOB 1: 4 parts of the step, its note long");
+        memset(host_screen, 0, sizeof host_screen); ui.force = 1; ui_draw();
+        turn(EN_K1, 40); frame();
+        CHK(mic_divs(t2, 2) == 16, "  up to 16 parts");
+        turn(EN_K1, -40); frame();
+        CHK(!mic_divs(t2, 2) && !mic_d[0][2][0].vel, "  down to 0: the step as ever");
+        turn(EN_K1, 4); frame();
+        btn_up(B_SEQ); frames(300);                  /* (a layer letting go: its knobs are quiet a moment) */
+        turn(EN_PRESET, 1); frame();
+        turn(EN_K1, 2); frame();
+        turn(EN_K3, 1); frame();
+        CHK(mic_cur == 1 && mic_d[0][2][0].note == 64 && mic_d[0][2][0].len == 4, "MICRO page: PRESETS the part, KNOB 1 the pitch of the note over it");
+        memset(host_screen, 0, sizeof host_screen); ui.force = 1; ui_draw();
+        go_title("NOTES"); frame();
+    }
     printf(fails ? "sel_test: %d FAILED\n" : "sel_test: ok\n", fails);
     return fails != 0;
 }

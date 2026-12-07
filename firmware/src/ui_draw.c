@@ -1094,6 +1094,32 @@ static void draw_columns(void)
         }
         return;
     }
+    if (cur_page()->graph == GR_MICRO) {              /* (Micro) PITCH START LENGTH VELOCITY of the part picked */
+        track_t *t = TSEL;
+        uint32_t d = mic_divs(t, ui.cursor);
+        const mic_t *m = d ? mic_pick(t, ui.cursor, 0) : 0;
+        char sl[8];
+        str_cpy(val, "--", sizeof val);
+        sl[0] = 0;
+        if (m)
+            note_name(val, m->note);
+        draw_column(0, "PITCH", val, "", m ? VR_LIVE : VR_DIM, -1, ICON_AUTO);
+        str_cpy(val, "--", sizeof val);
+        if (m) {
+            fmt_int(val, (int32_t)(m - mic_d[trk_index(t)][ui.cursor % MIC_STEPS]) + 1);
+            fmt_kn(sl, -1, (int32_t)d);
+        }
+        draw_column(1, "START", val, sl, m ? VR_LIVE : VR_DIM, -1, ICON_AUTO);
+        str_cpy(val, "--", sizeof val);
+        if (m)
+            fmt_int(val, m->len);
+        draw_column(2, "LENGTH", val, m ? (m->len > 1u ? "PARTS" : "PART") : "", m ? VR_LIVE : VR_DIM, -1, ICON_AUTO);
+        str_cpy(val, "--", sizeof val);
+        if (m)
+            fmt_int(val, m->vel);
+        draw_column(3, "VELOCITY", val, "", m ? VR_LIVE : VR_DIM, m ? (int32_t)m->vel * 1000 / 127 : -1, ICON_AUTO);
+        return;
+    }
     if (cur_page()->scope == SC_STEP && drum_track(TSEL)) {   /* the grid ((2.0) PRESETS the cursor): LANE, the cursor's
                                                          * HIT ACC, the selection's VELOCITY */
         const step_t *st = &TSEL->step[ui.cursor];

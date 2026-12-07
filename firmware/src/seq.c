@@ -260,6 +260,7 @@ static int kb_solo(const track_t *t, uint32_t k)
 
 #include "chord.c"
 #include "follow.c"                              /* (2.1) chord follow */
+#include "micro.c"                               /* (Micro) a step in up to 16 parts */
 
 /* ------------------------------------------------------------- arp --- */
 static void arp_add(track_t *t, uint32_t note)
@@ -1449,7 +1450,7 @@ static uint32_t flam_at(const track_t *t, uint32_t period)
 }
 static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint32_t period, uint32_t skip)
 {
-    uint32_t i, j, gate = period * (uint32_t)t->p[P_SGATE] / 128u;
+    uint32_t i, j, gate = micro_gate ? micro_gate : period * (uint32_t)t->p[P_SGATE] / 128u;   /* ((Micro) a part's gate) */
     uint32_t vel = (s->flags & SF_ACCENT) ? 127u : (s->vel ? s->vel : 96u);
     uint32_t slide_in = t->seq_hold == 1u && t->seq_n && !(skip & SEQ_REP);   /* ((2.0) 2: held for ties, no slide) */
     uint32_t len = t->p[P_SLEN] ? (uint32_t)t->p[P_SLEN] : 1u, f = t->fire_idx, k = trk_index(t);
@@ -1645,6 +1646,41 @@ static __attribute__((noinline)) void seq_ratchet(track_t *t, uint32_t period)
     seq_step(t, s, period, SEQ_REP);
 }
 
+/* (Micro) the parts of the step that plays in parts: each note starts once the sequencer is that far into the step (as
+ * seq_ratchet's parts), as a step of its own with the note's pitch and velocity and its length in parts as the gate; a
+ * note begins the way the step does, the later ones end what sounds before them. Played at once (j = 0) by micro_begin */
+static __attribute__((noinline)) void seq_micro(track_t *t, uint32_t period)
+{
+    uint32_t k = trk_index(t), i = mic_step[k], d = mic_divs(t, i), l, j;
+    if (!mic_run[k])
+        return;
+    if (t->fire_idx != i || !d) {
+        mic_run[k] = 0;
+        return;
+    }
+    l = step_samples(t, period, i) / d;
+    while (mic_next[k] < d && t->rat_pos >= (uint32_t)mic_next[k] * l) {
+        const mic_t *m = &mic_d[k][i][mic_next[k]];
+        j = mic_next[k]++;
+        if (m->vel) {
+            step_t ms = t->step[i];
+            ms.note[0] = m->note;
+            ms.n = 1;
+            ms.vel = m->vel;
+            ms.flags = 0;
+            ms.time = ST_NOTE;
+            ms.hit = 0;
+            ms.acc = 0;
+            ms.nudge = 0;
+            micro_gate = l * (uint32_t)m->len * (uint32_t)t->p[P_SGATE] / 128u;
+            seq_step(t, &ms, period, SEQ_ROLLED | (j ? SEQ_REP : 0u));
+            micro_gate = 0;
+        }
+    }
+    if (mic_next[k] >= d)
+        mic_run[k] = 0;
+}
+
 /* (Skiff) step idx plays now: its trig condition and chance (ahead: it is played early, its pass not begun), its
  * automation and locks, then its notes (seq_step) */
 static void mo_motion(track_t *t, uint32_t idx, uint32_t play);   /* ((2.2) motion_step, an EXT track's CCs out) */
@@ -1670,6 +1706,14 @@ static __attribute__((noinline)) void seq_fire(track_t *t, uint32_t idx, uint32_
                     skip |= 1u << (8u + i);
         }
         t->rskip_n = 0;
+    }
+    mic_run[trk_index(t)] = 0;
+    if (!(skip & SEQ_MISS) && s->time == ST_NOTE && s->n && mic_on(t, idx) && !chord_kit(t)) {   /* (Micro) in its parts */
+        mic_step[trk_index(t)] = (uint8_t)idx;
+        mic_next[trk_index(t)] = 0;
+        mic_run[trk_index(t)] = 1;
+        seq_micro(t, period);
+        return;
     }
     seq_step(t, s, period, skip);
 }
@@ -1781,6 +1825,8 @@ static void seq_tick(track_t *t, uint32_t n)
         seq_nudge(t, period, len ? len : 1u);
     if (t->rat_left)
         seq_ratchet(t, period);
+    if (mic_run[trk_index(t)])
+        seq_micro(t, period);                       /* (Micro) */
 }
 
 /* MIDI in: the track a channel plays (0..15): G_ROUTE CH1-6 (0) the first track set to channel ch ((1.3) T1..T6
