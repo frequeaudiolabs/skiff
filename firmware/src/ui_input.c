@@ -1246,6 +1246,7 @@ static void sel_delete(track_t *t)
     step_t w[NSTEP];
     uint32_t len = (uint32_t)t->p[P_SLEN], hi = sel_hi() < len ? sel_hi() : len - 1u, i, j, k, e, p, n = 0, any = 0;
     uint64_t gone = 0;
+    uint32_t blocked = 0;
     char b[24];
     for (i = sel_lo(); i <= hi; i++)
         any |= sel_step(t, i) || tie_alone(t, i);
@@ -1262,6 +1263,10 @@ static void sel_delete(track_t *t)
         }
         if (!sel_step(t, i))
             continue;
+        if (mic_on(t, i)) {                             /* (Micro) a step in parts is cleared on the MICRO page */
+            blocked = 1;
+            continue;
+        }
         for (k = w[i].n; k-- > 0u;)                     /* (from the top: the notes above a deleted one move down) */
             if (sel_voice(i, k) && !step_tied(&w[i], k))
                 for (n++, p = w[i].note[k], e = ed_end(w, len, i, p), j = i; j <= e; j++) {
@@ -1286,7 +1291,7 @@ static void sel_delete(track_t *t)
     str_cpy(b, "DELETED ", sizeof b);
     fmt_int(b + 8, (int32_t)n);
     str_cpy(b + str_len(b), n == 1u ? " NOTE" : " NOTES", 8);
-    ui_message(n ? b : "NO NOTES");
+    ui_message(n ? b : blocked ? "MICRO STEP: CLEAR ON MICRO PAGE" : "NO NOTES");
 }
 
 /* (#31) REC on, a chord held at the cursor (step entry): PRESETS its LENGTH, a step a detent */
@@ -1420,6 +1425,46 @@ static void lock_clear(uint64_t held)
 /* NOTES' knobs on a melodic track ((2.0) PRESETS the cursor): PITCH START LENGTH VELOCITY of the selection */
 /* (Micro) SEQ > MICRO's knobs: the part picked of the cursor step: PITCH, START (a part later or earlier), LENGTH, VELOCITY
  * (0: the note is gone); a step with no division says how to divide it */
+static void step_clear_undo(track_t *t);
+/* (Micro) the step's last part note gone: the step goes with it, back to an empty step (SAVE held puts the step back) */
+static void micro_gc(track_t *t, uint32_t i)
+{
+    uint32_t j, d = mic_divs(t, i);
+    for (j = 0; j < d; j++)
+        if (mic_d[trk_index(t)][i][j].vel)
+            return;
+    if (!d)
+        return;
+    step_clear_undo(t);
+    step_clear_ties(t, i);
+    step_clear(&t->step[i]);
+    mic_set_div(t, i, 0);
+    chain_sync(t);
+    undo.after = track_sig(t);
+    undo.t_ms = fm1_ms;
+    ui_message("STEP CLEARED");
+}
+/* (Micro) REC armed, EDIT on the micro page: the note of the part cleared and on to the next part, as on NOTES it clears
+ * the step and goes on to the next */
+static void micro_delete(void)
+{
+    track_t *t = TSEL;
+    uint32_t i = ui.cursor, d = mic_divs(t, i);
+    mic_t *m;
+    if (!d) {
+        ui_message(drum_track(t) ? "NO MICRO ON A KIT" : "SEQ HELD: KNOB 1 DIVIDES");
+        return;
+    }
+    m = mic_pick(t, i, 0);
+    if (m)
+        memset(m, 0, sizeof *m);
+    if (mic_cur + 1u < d)
+        mic_cur++;
+    if (m)
+        ui_message("PART CLEARED");
+    micro_gc(t, i);
+    ui.force = 1;
+}
 static void micro_edit(uint32_t slot, int32_t steps)
 {
     track_t *t = TSEL;
@@ -1434,8 +1479,10 @@ static void micro_edit(uint32_t slot, int32_t steps)
         mic_start(t, i, steps);
     else if (slot == 2u)
         mic_length(t, i, steps);
-    else
+    else {
         mic_vel(t, i, accel(EN_K4, steps, 126));
+        micro_gc(t, i);                                 /* (the last note's velocity to 0: the step is empty) */
+    }
     ui.force = 1;
 }
 /* .. its keys: the key's note (the SCALE, the octave) is the pitch of the part picked */
@@ -1921,6 +1968,10 @@ static void rdm_fill(track_t *t)
  * of QNT SOLO its note alone */
 static void seq_entry(uint32_t pressed)
 {
+    if (mic_on(TSEL, ui.cursor) && (pressed & ((1u << 27) - 1u))) {      /* (Micro) a step in parts: its notes on the MICRO page */
+        ui_message("MICRO STEP: EDIT ON MICRO PAGE");
+        return;
+    }
     track_t *t = TSEL;
     step_t *st = &t->step[ui.cursor];
     uint32_t k;
@@ -2169,12 +2220,21 @@ static int page_tap(uint32_t b)
         open_global();                                  /* MIXER -> GLOBAL -> SYSTEM -> MIXER */
         return 0;
     }
+    if (b == B_EDIT && song.seq_mode && !ui.home && cur_page()->graph == GR_MICRO && ((song.rec >> song.sel) & 1u)) {
+        micro_delete();                                 /* (Micro) armed: EDIT clears the part's note, on to the next */
+        return 1;
+    }
     if (b == B_EDIT && song.seq_mode && !ui.home && step_page(cur_page()->graph) &&
         (lock_held() || ((song.rec >> song.sel) & 1u))) {   /* STEP: a step held, its locks; (Skiff U2) armed, EDIT
                                                          * deletes the cursor step (step entry); else the EDIT pages */
         uint64_t held = lock_held();
         if (held) {                                     /* a step held: its locks (the step stays) */
             lock_clear(held);
+            return 1;
+        }
+        if (mic_on(TSEL, ui.cursor)) {                  /* (Micro) a step in parts: cleared on the MICRO page only */
+            cursor_set(ui.cursor + 1);
+            ui_message("MICRO STEP: CLEAR ON MICRO PAGE");
             return 1;
         }
         step_clear_undo(TSEL);                          /* (Skiff U1) SAVE held puts it back */

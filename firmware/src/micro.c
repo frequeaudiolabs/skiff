@@ -17,6 +17,14 @@ static uint8_t mic_run[NTRK], mic_step[NTRK], mic_next[NTRK];   /* the step play
 static uint8_t mic_cur;                          /* the part the micro page has selected */
 static uint32_t micro_gate;                      /* seq_step: the gate of a part (0: the step's own) */
 
+/* a project loaded or started: no step in parts (phase 1: they are not stored with it) */
+static void mic_clear_all(void)
+{
+    memset(mic_d, 0, sizeof mic_d);
+    memset(mic_div, 0, sizeof mic_div);
+    memset(mic_run, 0, sizeof mic_run);
+    mic_cur = 0;
+}
 static uint32_t mic_on(const track_t *t, uint32_t i) { return i < MIC_STEPS && mic_div[trk_index(t)][i] != 0u; }
 static uint32_t mic_divs(const track_t *t, uint32_t i) { return i < MIC_STEPS ? mic_div[trk_index(t)][i] : 0u; }
 

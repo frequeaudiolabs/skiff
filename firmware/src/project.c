@@ -1713,6 +1713,7 @@ static int project_restore_runtime(const project_t *input)
 }
 static void project_load(uint32_t slot)
 {
+    mic_clear_all();                              /* ((Micro) no steps in parts after a load) */
     mom_back(0);                                  /* ((1.3) MOMENTARY: the values as they were, then the load) */
     memset(drum_mute, 0, sizeof drum_mute);       /* ((1.3) the DRUM lanes' mutes, performance state) */
 #if FELUCCA_FLASH
@@ -2028,6 +2029,7 @@ static int project_erase(uint32_t slot)
 static void project_new(uint32_t slot)
 {
     uint32_t i, k;
+    mic_clear_all();                              /* ((Micro) none in a new one) */
     mom_back(0);                                  /* ((1.3) MOMENTARY: as project_load) */
     memset(drum_mute, 0, sizeof drum_mute);
     transport_stop_now();

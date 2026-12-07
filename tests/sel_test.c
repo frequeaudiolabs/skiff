@@ -155,6 +155,7 @@ int main(void)
     /* (Micro) the screens: SEQ page 2, the layer's KNOB 1, the micro page's knobs */
     {
         track_t *t2;
+        mic_clear_all();
         ui_power_on();
         t2 = TSEL;
         t2->p[P_VOICE] = V_POLY; t2->p[P_SLEN] = 16;
@@ -184,6 +185,50 @@ int main(void)
         CHK(mic_cur == 1 && mic_d[0][2][0].note == 64 && mic_d[0][2][0].len == 4, "MICRO page: PRESETS the part, KNOB 1 the pitch of the note over it");
         memset(host_screen, 0, sizeof host_screen); ui.force = 1; ui_draw();
         go_title("NOTES"); frame();
+    }
+
+    /* (Micro) the main screen and the micro page: a step in parts is white and kept; REC + EDIT on the micro page clears
+     * a part's note and goes on; the last note gone clears the step */
+    {
+        track_t *t3;
+        mic_clear_all();
+        ui_power_on();
+        t3 = TSEL;
+        t3->p[P_VOICE] = V_POLY; t3->p[P_SLEN] = 16;
+        track_defaults_steps(t3);
+        t3->step[1].time = ST_NOTE; t3->step[1].n = 1; t3->step[1].note[0] = 60; t3->step[1].vel = 90;
+        t3->step[2].time = ST_NOTE; t3->step[2].n = 1; t3->step[2].note[0] = 62; t3->step[2].vel = 90;
+        go_title("NOTES"); frame();
+        ui.cursor = 1;
+        mic_set_div(t3, 1, 4);
+        mic_cur = 0; mic_length(t3, 1, -2);                    /* the long note 2 parts, then a second note on part 3 */
+        mic_cur = 2; mic_pitch(t3, 1, 4);
+        song.rec = 1u << song.sel;
+        press(B_EDIT); frames(300);
+        CHK(t3->step[1].time == ST_NOTE && t3->step[1].n == 1 && mic_divs(t3, 1) == 4 && ui.cursor == 2,
+            "MAIN: REC + EDIT on a step in parts: kept, the cursor goes on");
+        ui.cursor = 2;
+        press(B_EDIT); frames(300);
+        CHK(t3->step[2].time == ST_REST || !t3->step[2].n, "MAIN: REC + EDIT clears a plain step as ever");
+        ui.cursor = 1;
+        go_title("MICRO"); frame();
+        mic_cur = 0;
+        press(B_EDIT); frames(300);
+        CHK(!mic_d[0][1][0].vel && mic_d[0][1][2].vel && mic_cur == 1 && mic_divs(t3, 1) == 4,
+            "MICRO: REC + EDIT clears the part's note (the long one) and goes on to the next part");
+        mic_cur = 2;
+        press(B_EDIT); frames(300);
+        CHK(!mic_divs(t3, 1) && !t3->step[1].n, "MICRO: the last note cleared: the step goes, as a plain step");
+        song.rec = 0;
+        t3->step[3].time = ST_NOTE; t3->step[3].n = 1; t3->step[3].note[0] = 65; t3->step[3].vel = 90;
+        mic_set_div(t3, 3, 2);
+        ui.cursor = 3;
+        go_title("NOTES"); frame();
+        key_down(7); frame(); key_up(7); frame();
+        CHK(t3->step[3].note[0] == 65 && mic_divs(t3, 3) == 2, "MAIN: keys on a step in parts change nothing");
+        go_title("MICRO"); frame();
+        mic_cur = 0; mic_vel(t3, 3, -200);
+        CHK(mic_divs(t3, 3) == 2, "MICRO: the step lives while a note is left (none yet here)");
     }
     printf(fails ? "sel_test: %d FAILED\n" : "sel_test: ok\n", fails);
     return fails != 0;

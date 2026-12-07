@@ -636,6 +636,8 @@ static void graph_roll(const track_t *t, uint16_t c)
         st = &t->step[s];
         r = sel_step(t, s);                           /* ((2.0) selected: lit; picked notes: only those, over it) */
         col = (r && !nsel.picked) || (!nsel.a1 && si == ui.cursor) ? T_ACCENT : c;
+        if (col == c && mic_on(t, s))                 /* ((Micro) a step in parts: white) */
+            col = T_TEXT;
         for (k = 0; k < 1u + (uint32_t)(r && nsel.picked); k++) {
             step_t pk = *st;
             uint32_t v;
