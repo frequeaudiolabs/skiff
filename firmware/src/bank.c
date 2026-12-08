@@ -900,13 +900,16 @@ static __attribute__((noinline)) void take_part(uint32_t k, uint32_t j, uint32_t
     *moves += mm;
     bk.gen++;
 }
-static void rec_motion_of(uint8_t *r, uint32_t id, const mic_set_t *m)   /* pattern id's stored automation into record r */
+static void rec_motion_of(uint8_t *r, uint32_t id, const mic_set_t *m, const uint8_t *qs)   /* pattern id's stored automation into record r */
 {
     if (!pat_read(id, bk_buf)) {                   /* (motion_lost; the steps in parts follow the events: (Micro) mic_put) */
         r[7] = bk_buf[7];
         memset(r + BK_MOT, 0, BK_REC - BK_MOT);
         memcpy(r + BK_MOT, bk_buf + BK_MOT, (uint32_t)(bk_buf[7] & 127u) * 4u);
-        mic_put(r, BK_REC, m);
+        if (qs)
+            mic_copy_s(r + BK_REC - 1u, mic_room(r, BK_REC), qs + MIC_Q - 1u, MIC_Q);
+        else
+            mic_put(r, BK_REC, m);
     }
     bk_bufc = 0;
 }
@@ -918,7 +921,7 @@ static int trk_rec(uint32_t k)
     if (!bk_pack(bk_rec, &trk[k]))
         return 0;
     if (((motion_lost >> k) & 1u) && trk_pid[k])
-        rec_motion_of(bk_rec, trk_pid[k] - 1u, &mic[k]);
+        rec_motion_of(bk_rec, trk_pid[k] - 1u, &mic[k], 0);
     return 1;
 }
 /* new pattern id (kept already) is track k's: named by the entry the track is on (that one naming another: the first
@@ -1235,10 +1238,11 @@ static void bank_poll_trk(uint32_t k)
         return;
     if (!q->same && (trk_pid[k] || !q_empty(q)) &&     /* ((2.0.3, #71) the same pattern: nothing went out) */
         bk_pack_raw(bk_rec, k, q->step, q->time, &q->motion, (q->motion.on >> k) & 1u)) {
-        mic_put(bk_rec, BK_REC, &q->mic);            /* ((Micro) the pattern that went out: its steps in parts) */
+        mic_copy_s(bk_rec + BK_REC - 1u, mic_room(bk_rec, BK_REC), q->ms + MIC_Q - 1u, MIC_Q);   /* ((Micro) the pattern that went
+                                                                                                  * out: its steps in parts) */
         id = trk_pid[k] ? trk_pid[k] - 1u : pool_alloc();   /* (a new pattern went out: the first free id) */
         if (trk_pid[k] && ((motion_lost >> k) & 1u))
-            rec_motion_of(bk_rec, id, &q->mic);
+            rec_motion_of(bk_rec, id, 0, q->ms);
         if (trk_pid[k] && proj_hash(bk_rec, BK_REC) == trk_sig[k])
             ;                                      /* (unchanged since it came in) */
         else if (id == NPAT || (rc = pat_keep_now(id, bk_rec)) != 0) {
@@ -1312,12 +1316,14 @@ static int stage_entry(uint32_t k, uint32_t e, uint32_t m, uint32_t adv, uint32_
         for (i = 0; i < 5u; i++)                   /* ((2.0.2) GATE the default, as ent_go's) */
             q->time[i] = BK_TIME[i] == P_SGATE ? TP[P_SGATE].def : motion_base_value(t, BK_TIME[i]);
         memset(&q->motion, 0, sizeof q->motion);
-        memset(&q->mic, 0, sizeof q->mic);         /* ((Micro) a rest: no steps in parts) */
+        memset(q->ms, 0, sizeof q->ms);            /* ((Micro) a rest: no steps in parts) */
         id = PAT_NONE;
     } else if (id == PAT_NONE || pat_decode(t, id, q->step, q->time, &q->motion))
         return 1;
-    else
-        mic_get(&q->mic, bk_buf, BK_REC);          /* ((Micro) its steps in parts: pat_decode left the record in bk_buf) */
+    else {                                         /* ((Micro) its steps in parts: pat_decode left the record in bk_buf) */
+        memset(q->ms, 0, sizeof q->ms);
+        mic_copy_s(q->ms + MIC_Q - 1u, MIC_Q, bk_buf + BK_REC - 1u, mic_room(bk_buf, BK_REC));
+    }
     same = id != PAT_NONE && id == trk_pat(k);     /* ((2.0.3, #71) the pattern the track is on: it goes on as the
                                                     * track has it, edits made before or after this copy (launch_swap) */
     if (!same && motion.count - motion_count(t) + q->motion.count > MOTION_MAX) {
@@ -1326,9 +1332,10 @@ static int stage_entry(uint32_t k, uint32_t e, uint32_t m, uint32_t adv, uint32_
     }
     q_sig[k] = 0;                                  /* (the track's sig once it is in: as trk_keep packs it then) */
     if (bk_pack_raw(bk_rec, k, q->step, q->time, &q->motion, (q->motion.on >> k) & 1u)) {
-        mic_put(bk_rec, BK_REC, &q->mic);            /* ((Micro) .. with its steps in parts, as trk_keep packs it once it is in) */
+        mic_copy_s(bk_rec + BK_REC - 1u, mic_room(bk_rec, BK_REC), q->ms + MIC_Q - 1u, MIC_Q);   /* ((Micro) .. with its steps in
+                                                                                                  * parts, as trk_keep packs it once it is in) */
         if (full)
-            rec_motion_of(bk_rec, id, &q->mic);
+            rec_motion_of(bk_rec, id, 0, q->ms);
         q_sig[k] = proj_hash(bk_rec, BK_REC);
     }
     q->slot = (uint8_t)e;

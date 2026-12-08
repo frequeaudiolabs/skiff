@@ -1469,7 +1469,6 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
     /* QNT SEQ: the step's notes (not the lane hits) snap to the scale as they play; never on a drum kit, the slices
      * or another engine that maps the keys itself. (1.3, from Felucca 1.5.6) SEQ+T: moved by TRN first, as the keys
      * are. seq_notes keeps the notes that sound: their note-offs match */
-    const engine_t *e = ENGINES[eng_idx(t->eng_req)];
     uint32_t qseq = 0;                           /* (SEL redesign: the sequenced notes are not snapped) */
     int32_t qtrn = 0;
     if (!(skip & SEQ_REP)) {

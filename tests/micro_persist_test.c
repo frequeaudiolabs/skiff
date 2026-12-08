@@ -117,6 +117,7 @@ static uint32_t erases_total(void)
 }
 
 
+static void qmic(mic_set_t *m) { mic_get_s(m, launch_q[0].ms + MIC_Q - 1u, MIC_Q); }
 static int fails;
 #define CHK(c, msg) do { if (!(c)) { printf("FAIL: %s\n", msg); fails++; } } while (0)
 
@@ -218,7 +219,7 @@ int main(void)
     /* live switching: B is staged while A plays; at the swap A's go out into the queue (kept with A), B's come in */
     {
         uint32_t ida, idb;
-        mic_set_t zero;
+        mic_set_t zero, qm;
         memset(&zero, 0, sizeof zero);
         fresh();
         mic_clear_all();
@@ -238,10 +239,12 @@ int main(void)
         CHK(idb != ida && ent_go(0, 0) == 0 && trk_pat(0) == ida && !memcmp(&mic[0], &keep, sizeof keep), "live: on A, its parts in");
         song.playing = 1;
         CHK(bank_switch(0, 1) == 0, "live: B staged");
-        CHK(launch_q[0].mic.div[1] == 0 && launch_q[0].mic.div[3] == 0, "live: B's queue holds none");
+        qmic(&qm);
+        CHK(qm.div[1] == 0 && qm.div[3] == 0, "live: B's queue holds none");
         launch_swap(&trk[0]);
         CHK(!memcmp(&mic[0], &zero, sizeof zero), "live: B in: the track has none");
-        CHK(!memcmp(&launch_q[0].mic, &keep, sizeof keep), "live: A's parts went out into the queue");
+        qmic(&qm);
+        CHK(!memcmp(&qm, &keep, sizeof keep), "live: A's parts went out into the queue");
         song.playing = 0;
         CHK(keep_all() == 0, "live: what went out kept");
         CHK(pat_load(&trk[0], ida) == 0 && !memcmp(&mic[0], &keep, sizeof keep), "live: A still has its parts after going out");
@@ -251,7 +254,9 @@ int main(void)
         song.playing = 0;
         CHK(keep_all() == 0, "live: kept");
         song.playing = 1;
-        CHK(bank_switch(0, 0) == 0 && !memcmp(&launch_q[0].mic, &keep, sizeof keep), "live: A staged: its parts are in the queue");
+        CHK(bank_switch(0, 0) == 0, "live: A staged");
+        qmic(&qm);
+        CHK(!memcmp(&qm, &keep, sizeof keep), "live: A staged: its parts are in the queue");
         launch_swap(&trk[0]);
         song.playing = 0;
         CHK(!memcmp(&mic[0], &keep, sizeof keep), "live: A swapped in: its parts are the track's");

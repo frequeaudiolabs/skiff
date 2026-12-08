@@ -184,12 +184,11 @@ static uint32_t mic_room(const uint8_t *r, uint32_t rec)    /* the bytes of the 
 {
     return rec - (MIC_MOT_AT + (uint32_t)(r[7] & 127u) * 4u);
 }
-/* the set m into record r (BK_REC bytes, its motion in place: its count r[7]) */
-static void mic_put(uint8_t *r, uint32_t rec, const mic_set_t *m)
+/* the set m into the stream whose S[0] is *s, room bytes of it free (zeroed first) */
+static void mic_put_s(uint8_t *s, uint32_t room, const mic_set_t *m)
 {
-    uint32_t room = mic_room(r, rec), len = 0, i, j, c, x = 0, h = 2166136261u, cut = 0;
-    uint8_t *s = r + rec - 1u;                       /* S[i] = r[rec - 1 - i] */
-    memset(r + rec - (room < 253u ? room : 253u), 0, room < 253u ? room : 253u);
+    uint32_t len = 0, i, j, c, x = 0, h = 2166136261u, cut = 0, z = room < 253u ? room : 253u;
+    memset(s - z + 1u, 0, z);
     if (room < 3u)
         return;
     for (i = 0; i < MIC_STEPS; i++) {
@@ -229,30 +228,29 @@ static void mic_put(uint8_t *r, uint32_t rec, const mic_set_t *m)
         }
     }
 }
-/* record src's stream (whole) into record dst's, when it holds together and fits beside dst's events: a pattern rewritten
- * from steps and notes alone (bank.c take_part) keeps the steps in parts it had */
-static void mic_copy(uint8_t *dst, const uint8_t *src, uint32_t rec)
+/* stream *src (S[0], room bytes) into the stream *dst (S[0], room bytes, zero) whole, when it holds together and fits */
+static void mic_copy_s(uint8_t *dst, uint32_t droom, const uint8_t *src, uint32_t sroom)
 {
-    const uint8_t *s = src + rec - 1u;
-    uint32_t len, x = 0, c, room = mic_room(dst, rec);
-    if (room < 5u || s[0] != MIC_TAG)
+    uint32_t len, x = 0, c;
+    if (sroom < 5u || src[0] != MIC_TAG)
         return;
-    len = s[-1];
-    for (c = 0; c < len && 3u + c < mic_room(src, rec); c++)
-        x ^= s[-(int32_t)(3u + c)];
-    if (c != len || x != s[-2])
+    len = src[-1];
+    if (3u + len > sroom)
         return;
-    if (3u + len > room) {
+    for (c = 0; c < len; c++)
+        x ^= src[-(int32_t)(3u + c)];
+    if (x != src[-2])
+        return;
+    if (3u + len > droom) {
         mic_big = 1;                                 /* (the automation grew over it: left out) */
         return;
     }
-    memcpy(dst + rec - 3u - len, src + rec - 3u - len, 3u + len);
+    memcpy(dst - 2u - len, src - 2u - len, 3u + len);
 }
-/* record r's stream into m (m all 0 when there is none, or a stream that does not hold together) */
-static void mic_get(mic_set_t *m, const uint8_t *r, uint32_t rec)
+/* the stream *s (S[0], room bytes) into m (m all 0 when there is none, or one that does not hold together) */
+static void mic_get_s(mic_set_t *m, const uint8_t *s, uint32_t room)
 {
-    const uint8_t *s = r + rec - 1u;
-    uint32_t room = mic_room(r, rec), len, x = 0, c, i, n, at = 0;
+    uint32_t len, x = 0, c, i, n, at = 0;
     memset(m, 0, sizeof *m);
     if (room < 5u || s[0] != MIC_TAG)
         return;
@@ -290,3 +288,13 @@ static void mic_get(mic_set_t *m, const uint8_t *r, uint32_t rec)
 bad:
     memset(m, 0, sizeof *m);                         /* (not a stream we wrote: no steps in parts) */
 }
+/* the same on a pattern record (BK_REC bytes, its events in place: the room is what they leave) */
+static void mic_put(uint8_t *r, uint32_t rec, const mic_set_t *m) { mic_put_s(r + rec - 1u, mic_room(r, rec), m); }
+static void mic_get(mic_set_t *m, const uint8_t *r, uint32_t rec) { mic_get_s(m, r + rec - 1u, mic_room(r, rec)); }
+static void mic_copy(uint8_t *dst, const uint8_t *src, uint32_t rec)
+{
+    mic_copy_s(dst + rec - 1u, mic_room(dst, rec), src + rec - 1u, mic_room(src, rec));
+}
+/* the launch queue keeps the pattern waiting as its stream alone (MIC_Q bytes: the most a record's has) */
+#define MIC_Q 256u
+static uint8_t mic_swap_buf[MIC_Q];
