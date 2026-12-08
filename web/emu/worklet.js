@@ -71,6 +71,13 @@ if (typeof registerProcessor === "function") {
       else if (m.type === "enc") ex.web_enc(m.role, m.n | 0);
       else if (m.type === "master") ex.web_master(m.value | 0);
       else if (m.type === "midi") ex.web_midi(m.data[0] | 0, m.data[1] | 0, m.data[2] | 0);
+      else if (m.type === "syx") {                    // the selected track's sound as .syx (felucca_web.c web_syx)
+        const name = new Uint8Array(ex.memory.buffer, ex.web_syx_name(), 21);
+        name.fill(0);
+        for (let i = 0; i < Math.min(20, m.name.length); i++) name[i] = m.name.charCodeAt(i) & 127;
+        const n = ex.web_syx();
+        this.port.postMessage({ type: "syx", file: m.file, bytes: new Uint8Array(ex.memory.buffer, ex.web_syx_buf(), n).slice() });
+      }
       else if (m.type === "visible") this.period = m.on ? 1 / 30 : 1 / 4;
     }
 

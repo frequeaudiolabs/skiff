@@ -79,6 +79,8 @@ footer small { font-size: 11px; opacity: .8; }
   <div class="start" id="start"><button id="go" type="button">Switch on</button><p id="status" hidden></p></div>
 </div>
 
+<p class="keys"><button id="syx" type="button">音色を書き出す (.syx)</button> <span id="syxmsg" role="status"></span></p>
+
 <p class="keys">
   <span><kbd>Z</kbd>–<kbd>'</kbd> <kbd>Q</kbd>–<kbd>O</kbd> keys</span>
   <span><kbd>1</kbd>–<kbd>=</kbd> FX … REC</span>
@@ -384,6 +386,7 @@ async function switchOn() {
         const m = e.data;
         if (m.type === "ready") res();
         else if (m.type === "error") rej(new Error(m.message));
+        else if (m.type === "syx") saveSyx(m);
         else if (m.type === "frame") {
           if (m.fb) drawScreen(m.fb);
           if (m.leds) drawLights(lastLeds = m.leds, m.anim);
@@ -411,6 +414,29 @@ async function switchOn() {
   }
 }
 document.getElementById("go").addEventListener("click", switchOn);
+
+// the selected track's PRO5 / JUN6 sound into a .syx file (for pro5_syx/ or jun6_syx/)
+const syxSay = (s) => { document.getElementById("syxmsg").textContent = s; };
+document.getElementById("syx").addEventListener("click", (e) => {
+  e.currentTarget.blur();                                  // (the computer's keys stay the FM-1's)
+  if (!node) return syxSay("先に Switch on を押してください");
+  const typed = prompt("ファイル名(半角英数字。例: 01_BASS)", "01_SOUND");
+  if (typed === null) return;
+  const file = typed.replace(/\.syx$/i, "").replace(/[^A-Za-z0-9 _.-]/g, "").trim() || "01_SOUND";
+  send({ type: "syx", file, name: (file.replace(/^\d+[ _.-]*/, "") || file).toUpperCase().slice(0, 12) });
+});
+function saveSyx(m) {
+  if (!m.bytes.length) return syxSay("選んでいるトラックを PRO5 か JUN6 にしてください");
+  const folder = m.bytes[1] === 0x41 ? "jun6_syx" : "pro5_syx";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([m.bytes], { type: "application/octet-stream" }));
+  a.download = m.file + ".syx";
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  syxSay(`${a.download} を保存しました → ${folder} フォルダへ`);
+}
 document.addEventListener("visibilitychange", () => send({ type: "visible", on: !document.hidden }));
 </script>
 </body>

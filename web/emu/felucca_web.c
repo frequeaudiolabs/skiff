@@ -471,6 +471,69 @@ EXPORT void web_render(uint32_t n)
 }
 
 /* the flash: erased, then the page's saved sectors (web_nor), then boot */
+/* the selected track's PRO5 or JUN6 sound as the instrument's .syx (what tools/gen_*_bank.py reads), EDIT's offsets
+ * folded in. web_syx_name(): the PRO5 name, filled by the page. Returns the bytes in web_syx_buf(), 0: another engine */
+static uint8_t web_syx_out[160], web_syx_nm[21];
+EXPORT uint8_t *web_syx_buf(void) { return web_syx_out; }
+EXPORT uint8_t *web_syx_name(void) { return web_syx_nm; }
+static void web_syx_add(uint8_t *b, int32_t d) { *b = (uint8_t)clamp((int32_t)*b + d, 0, 127); }
+EXPORT uint32_t web_syx(void)
+{
+    const track_t *t = TSEL;
+    const int16_t *p = t->p;
+    uint8_t *o = web_syx_out;
+    uint32_t n = 0, k, j;
+    if (t->engine == ENGI_PRO5) {
+        uint8_t r[P5_RAW_MAX];
+        p5_make_raw(r, t->preset < P5_NALL ? t->preset : 0u);
+        for (k = 0; k < NXSLOT; k++)
+            r[P5_XMAP[k]] = (uint8_t)clamp(p[P_X0 + k], 0, 127);
+        web_syx_add(&r[P5_CUTOFF], p[P_E0] * 256 / 236);
+        web_syx_add(&r[P5_RESONANCE], p[P_E1]);
+        web_syx_add(&r[P5_FREQ_A], p[P_E2] * 2);
+        web_syx_add(&r[P5_FREQ_B], p[P_E3] * 2);
+        web_syx_add(&r[P5_PW_A], p[P_E4]);
+        web_syx_add(&r[P5_PW_B], p[P_E5]);
+        web_syx_add(&r[P5_LEVEL_A], p[P_E6]);
+        web_syx_add(&r[P5_LEVEL_B], p[P_E7]);
+        memset(r + 65, ' ', 20);                    /* the name: bytes 65..84 */
+        for (k = 0; k < 20u && web_syx_nm[k]; k++)
+            r[65 + k] = web_syx_nm[k] & 127u;
+        o[n++] = 0xF0; o[n++] = 0x01; o[n++] = 0x32; o[n++] = 0x02;
+        o[n++] = 9; o[n++] = 0;                     /* group 9: the one pro5_syx/groups.txt keeps */
+        for (k = 0; k < P5_RAW_MAX; k += 7u) {
+            uint32_t len = P5_RAW_MAX - k < 7u ? P5_RAW_MAX - k : 7u, m = n++;
+            o[m] = 0;
+            for (j = 0; j < len; j++) {
+                o[m] |= (uint8_t)((r[k + j] >> 7) << j);
+                o[n++] = r[k + j] & 127u;
+            }
+        }
+        o[n++] = 0xF7;
+    } else if (t->engine == ENGI_JUN6) {
+        static const uint8_t ID[16] = {P_J6_RATE, P_J6_DELAY, P_J6_VIB, P_J6_PWM, P_J6_NOISE, P_J6_CUT, P_J6_RES,
+            P_J6_ENV, P_J6_VLFO, P_J6_KEY, P_J6_LEVEL, P_J6_ATK, P_J6_DEC, P_J6_SUS, P_J6_REL, P_J6_SUB};
+        uint8_t r[J6_RAW];
+        int32_t ch = p[P_CHOR], rng = clamp(p[P_J6_RANGE], 0, 2);
+        for (k = 0; k < 16u; k++)
+            r[k] = (uint8_t)clamp(p[ID[k]], 0, 127);
+        web_syx_add(&r[J6_CUT], p[P_E0]);
+        web_syx_add(&r[J6_RES], p[P_E1]);
+        web_syx_add(&r[J6_VCF_ENV], p[P_E2]);
+        web_syx_add(&r[J6_DCO_PWM], p[P_E4]);
+        web_syx_add(&r[J6_SUB], p[P_E5]);
+        web_syx_add(&r[J6_ATTACK], p[P_E6]);
+        web_syx_add(&r[J6_RELEASE], p[P_E7]);
+        r[J6_SW1] = J6_SW1(ch <= 0 ? 0 : ch < 58 ? 1 : 2, p[P_J6_WAVE] & 1, p[P_J6_WAVE] & 2,
+                           rng == 0 ? J6_R16 : rng == 1 ? J6_R8 : J6_R4);
+        r[J6_SW2] = J6_SW2(clamp(p[P_J6_HPF], 0, 3), p[P_J6_VCA] != 0, p[P_J6_POL] != 0, p[P_J6_PWMS] == 0);
+        o[n++] = 0xF0; o[n++] = 0x41; o[n++] = 0x30; o[n++] = 0; o[n++] = 0;
+        for (k = 0; k < J6_RAW; k++)
+            o[n++] = r[k];
+        o[n++] = 0xF7;
+    }
+    return n;
+}
 EXPORT uint8_t *web_nor(void) { return nor; }
 EXPORT uint32_t web_nor_size(void) { return sizeof nor; }
 EXPORT void web_nor_erase(void) { memset(nor, 0xFF, sizeof nor); }
