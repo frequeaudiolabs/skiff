@@ -248,6 +248,17 @@ static uint32_t layer_bits_all(void)
 static uint8_t sh_n;
 static uint16_t sh_key;
 static uint16_t sh_now(void) { return (uint16_t)(song.sel << 8 | trk_pid[song.sel]); }
+static void sh_move(void *to, const void *from, uint32_t n)  /* overlap-safe: the firmware's libc has no memmove */
+{
+    uint8_t *d = to;
+    const uint8_t *s = from;
+    if (d < s)
+        while (n--)
+            *d++ = *s++;
+    else
+        while (n--)
+            d[n] = s[n];
+}
 static int seq_rotate1(track_t *t, int right)      /* 0: a step in parts would pass step 16 (no place for it) */
 {
     uint32_t len = tl_len(t), m = len < MIC_STEPS ? len : MIC_STEPS, k = trk_index(t), j, f;
@@ -262,13 +273,13 @@ static int seq_rotate1(track_t *t, int right)      /* 0: a step in parts would p
         return 0;
     f = motion_guard();
     one = t->step[from];
-    memmove(&t->step[right ? 1 : 0], &t->step[right ? 0 : 1], (len - 1u) * sizeof one);
+    sh_move(&t->step[right ? 1 : 0], &t->step[right ? 0 : 1], (len - 1u) * sizeof one);
     t->step[to] = one;
     memcpy(part, ms->d[mf], sizeof part);
     dv = ms->div[mf];
     made = ms->made >> mf & 1u;
-    memmove(ms->d[right ? 1 : 0], ms->d[right ? 0 : 1], (m - 1u) * sizeof part);
-    memmove(&ms->div[right ? 1 : 0], &ms->div[right ? 0 : 1], m - 1u);
+    sh_move(ms->d[right ? 1 : 0], ms->d[right ? 0 : 1], (m - 1u) * sizeof part);
+    sh_move(&ms->div[right ? 1 : 0], &ms->div[right ? 0 : 1], m - 1u);
     memcpy(ms->d[mt], part, sizeof part);
     ms->div[mt] = dv;
     {
