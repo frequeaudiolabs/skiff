@@ -12,6 +12,14 @@ static const struct { uint8_t n, v[8]; } SC[] = {
 static const int8_t C3[10][3] = {{0,4,7},{0,3,7},{0,4,10},{0,4,11},{0,3,10},{0,4,9},{0,5,7},{0,3,6},{0,4,8},{0,4,14}};
 static const int8_t C4[10][4] = {{0,4,7,12},{0,3,7,10},{0,4,10,14},{0,4,7,11},{0,3,10,14},{0,4,9,14},{0,5,7,10},{0,3,6,9},{0,4,8,10},{0,4,7,14}};
 
+static int page_by_title(const char *title)             /* a page with this title the selected track offers */
+{
+    uint32_t i;
+    for (i = 0; i < NPAGES; i++)
+        if (str_eq(PAGES[i].title, title) && page_visible(i))
+            return 1;
+    return 0;
+}
 static int fails;
 #define CHK(c, msg) do { if (!(c)) { printf("FAIL: %s\n", msg); fails++; } } while (0)
 
@@ -249,6 +257,57 @@ int main(void)
         t4->step[6].time = ST_NOTE; t4->step[6].n = 1; t4->step[6].note[0] = 70; t4->step[6].vel = 50;
         mic_set_div(t4, 6, 3); mic_set_div(t4, 6, 0);
         CHK(t4->step[6].n == 1 && t4->step[6].note[0] == 70 && t4->step[6].vel == 50, "  a step that had a note keeps it at 0 parts");
+    }
+
+    /* (Sheets) JUN6 / PRO5: PRESETS the group, SELECT the rows, the knobs the row's four; every slot in a group once */
+    {
+        track_t *t5;
+        uint32_t e, g, r, k, seen[NXSLOT], dead;
+        for (e = 0; e < 2u; e++) {
+            memset(seen, 0, sizeof seen);
+            for (g = 0; g < XS[e].n; g++)
+                for (r = 0; r < XS[e].g[g].nrow; r++)
+                    for (k = 0; k < 4u; k++)
+                        if (XS[e].g[g].slot[r][k] != XS_NONE)
+                            seen[XS[e].g[g].slot[r][k]]++;
+            for (k = 0, dead = 0; k < NXSLOT; k++) {
+                const param_desc_t *d = &ENGINES[e ? ENGI_PRO5 : ENGI_JUN6]->xedit[k];
+                if (k < ENGINES[e ? ENGI_PRO5 : ENGI_JUN6]->nx && d->label[0] != '-')
+                    CHK(seen[k] == 1u, e ? "PRO5 sheet: every slot in one group, once" : "JUN6 sheet: every slot in one group, once");
+                else
+                    dead += seen[k];
+            }
+            CHK(dead == 0u, "a dead slot is in no group");
+        }
+        ui_power_on();
+        t5 = TSEL;
+        set_engine_of(t5, ENGI_PRO5); t5->engine = t5->eng_req; frames(30);
+        CHK(page_by_title("P5 SOUND") && !page_by_title("ENGINE 1") && !page_by_title("J6 SOUND"), "PRO5: its sheet, not the ENGINE pages");
+        go_title("P5 SOUND"); frames(30);
+        CHK(xs_grp[1] == 0 && xs_win[1] == 0 && str_eq(cur_page()->title, "P5 SOUND"), "PRO5 sheet opens on OSC A");
+        turn(EN_PRESET, 1); frames(30);
+        CHK(xs_grp[1] == 1u && xs_win[1] == 0, "  PRESETS: the next group (OSC B)");
+        turn(EN_SELECT, 1); frames(30);
+        CHK(xs_win[1] == 1u && str_eq(cur_page()->title, "P5 SOUND"), "  SELECT: the group's next row");
+        {
+            int16_t before = t5->p[P_X0 + 11];
+            turn(EN_K4, 5); frames(10);
+            CHK(t5->p[P_X0 + 11] == before + 5, "  KNOB 4: the row's fourth value (PW B)");
+        }
+        turn(EN_PRESET, 20); frames(30);
+        CHK(xs_grp[1] == 8u && xs_win[1] == 0, "  PRESETS to the last group, the row back at the first");
+        memset(host_screen, 0, sizeof host_screen); ui.force = 1; ui_draw();
+        set_engine_of(t5, ENGI_JUN6); t5->engine = t5->eng_req; frames(30);
+        CHK(page_by_title("J6 SOUND") && !page_by_title("P5 SOUND") && !page_by_title("ENGINE 1"), "JUN6: its sheet");
+        go_title("J6 SOUND"); frames(30);
+        turn(EN_PRESET, 5); frames(30);
+        CHK(xs_grp[0] == 3u, "JUN6: four groups, the last ENV");
+        turn(EN_SELECT, 1); frames(30);
+        turn(EN_K1, 3); frames(10);
+        CHK(xs_win[0] == 1u && t5->p[P_X0 + 22] == 1, "  ENV's second row: KNOB 1 is ENV POL");
+        memset(host_screen, 0, sizeof host_screen); ui.force = 1; ui_draw();
+        set_engine_of(t5, 0); t5->engine = t5->eng_req; frames(30);
+        CHK(!page_by_title("J6 SOUND") && !page_by_title("P5 SOUND"), "another engine: neither sheet");
     }
     printf(fails ? "sel_test: %d FAILED\n" : "sel_test: ok\n", fails);
     return fails != 0;

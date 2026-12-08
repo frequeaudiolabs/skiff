@@ -537,13 +537,14 @@ typedef struct {
     const char *(*title)(void);                  /* the header's */
     void (*pick)(int32_t s);                     /* PRESETS */
     const char *pj;                              /* PRESETS' job (SHIFT's map) */
+    uint8_t (*rows)(void);                       /* (Sheets) the rows the window can be on now (0 / unset: nwin) */
 } sheet_t;
 static const sheet_t *sheet_of(uint32_t g);
 /* SELECT on a sheet: its window down (d > 0) or up; 0 at its ends (SELECT goes on to the page there) */
 static int sheet_rows(const sheet_t *sh, int32_t d)
 {
     int32_t w = (int32_t)(*sh->win % sh->nwin) + (d > 0 ? 1 : -1);
-    if (w < 0 || w >= (int32_t)sh->nwin)
+    if (w < 0 || w >= (int32_t)(sh->rows ? sh->rows() : sh->nwin))
         return 0;
     *sh->win = (uint8_t)w;
     ui.hot_t = 0;                                       /* (another knob's card: none lit) */
@@ -654,6 +655,7 @@ static uint32_t smx_zone(uint32_t *k)
 }
 static int smx_page_on(void) { return !ui.home && cur_page()->graph == GR_SMIX; }   /* (slice_store.c: saved once left) */
 
+static int xe_sheet(const engine_t *e) { return e == ENGINES[ENGI_JUN6] || e == ENGINES[ENGI_PRO5]; }
 static int page_visible(uint32_t i)
 {
     const engine_t *e = ENGINES[TSEL->eng_req % NENGINES];
@@ -686,7 +688,7 @@ static int page_visible(uint32_t i)
 #endif
     if (PAGES[i].fam == FAM_EDIT && id >= P_X0 && id < P_X0 + NXSLOT) {       /* (Skiff) the engine's slots: its pages */
         const engine_t *xe = ENGINES[TSEL->eng_req % NENGINES];
-        return xe->xtitle && (id - P_X0) / 4u < ((uint32_t)xe->nx + 3u) / 4u;
+        return xe->xtitle && !xe_sheet(xe) && (id - P_X0) / 4u < ((uint32_t)xe->nx + 3u) / 4u;   /* ((Sheets) not JUN6, PRO5: their own sheet) */
     }
     return !(PAGES[i].fam == FAM_EDIT && PAGES[i].id[0] >= P_FM1_ATK &&
              PAGES[i].id[0] <= P_FM4_LEVEL) || (FELUCCA_FM4 && TSEL->eng_req % NENGINES == ENGI_DIGITAL);

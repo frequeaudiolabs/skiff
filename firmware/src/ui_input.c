@@ -2131,7 +2131,7 @@ static void select_turn(int32_t s)
             break;
         }
         if ((sh = sheet_of(cur_page()->graph)) != 0)
-            *sh->win = (uint8_t)(d > 0 ? 0u : sh->nwin - 1u);
+            *sh->win = (uint8_t)(d > 0 ? 0u : (sh->rows ? sh->rows() : sh->nwin) - 1u);
     }
 }
 
@@ -2923,6 +2923,7 @@ timeout:
 
 #include "ui_dx.c"                                      /* (Skiff phase 7, 8) EDIT > SOUND: the DRUM-X sound sheet */
 #include "ui_fm6.c"                                     /* (FM6 LAB) EDIT > OPERATOR, ALL OPS: FM6's patch */
+#include "ui_xs.c"                                      /* (Sheets) EDIT > SOUND on JUN6 and PRO5: their slots in groups */
 
 /* (FM6 LAB) the sheets (ui.c sheet_t): their pages' every hook (the knobs, cards, panel, header, PRESETS, SELECT,
  * SHIFT's map) goes through here */
@@ -2932,6 +2933,8 @@ static const sheet_t SHEETS[] = {
      "OPERATOR"},
     {GR_FMALL, ENGI_FM6, FM_NWIN, &fm_ui[2], fm_all_knob, fm_all_cards, fm_sig, graph_fm_all, fm_all_title, fm_op_turn,
      "OPERATOR"},
+    {GR_J6SHEET, ENGI_JUN6, XS_MAXW, &xs_win[0], j6x_knob, j6x_cards, j6x_sig, j6x_draw, j6x_title, j6x_pick, "GROUP", j6x_rows},
+    {GR_P5SHEET, ENGI_PRO5, XS_MAXW, &xs_win[1], p5x_knob, p5x_cards, p5x_sig, p5x_draw, p5x_title, p5x_pick, "GROUP", p5x_rows},
 };
 static const sheet_t *sheet_of(uint32_t g)
 {
