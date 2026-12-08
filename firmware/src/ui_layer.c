@@ -243,6 +243,77 @@ static uint32_t layer_bits_all(void)
     return m;
 }
 
+/* (Micro) SEQ held, KNOB 2: the selected track's steps 1..LEN rotated, with their automation and parts; the end wraps
+ * to the start. sh_n: how far since the layer opened (OCT- turns it back), of the track and pattern in sh_key */
+static uint8_t sh_n;
+static uint16_t sh_key;
+static uint16_t sh_now(void) { return (uint16_t)(song.sel << 8 | trk_pid[song.sel]); }
+static int seq_rotate1(track_t *t, int right)      /* 0: a step in parts would pass step 16 (no place for it) */
+{
+    uint32_t len = tl_len(t), m = len < MIC_STEPS ? len : MIC_STEPS, k = trk_index(t), j, f;
+    uint32_t from = right ? len - 1u : 0u, to = right ? 0u : len - 1u;
+    uint32_t mf = right ? m - 1u : 0u, mt = right ? 0u : m - 1u;
+    mic_set_t *ms = &mic[k];
+    step_t one;
+    mic_t part[MIC_MAX];
+    uint8_t dv;
+    uint32_t made;
+    if (len > MIC_STEPS && ms->div[right ? MIC_STEPS - 1u : 0u])
+        return 0;
+    f = motion_guard();
+    one = t->step[from];
+    memmove(&t->step[right ? 1 : 0], &t->step[right ? 0 : 1], (len - 1u) * sizeof one);
+    t->step[to] = one;
+    memcpy(part, ms->d[mf], sizeof part);
+    dv = ms->div[mf];
+    made = ms->made >> mf & 1u;
+    memmove(ms->d[right ? 1 : 0], ms->d[right ? 0 : 1], (m - 1u) * sizeof part);
+    memmove(&ms->div[right ? 1 : 0], &ms->div[right ? 0 : 1], m - 1u);
+    memcpy(ms->d[mt], part, sizeof part);
+    ms->div[mt] = dv;
+    {
+        uint32_t mask = (1u << m) - 1u, low = ms->made & mask;
+        low = right ? low << 1 : low >> 1;
+        low = (low & mask & ~(1u << mt)) | made << mt;
+        ms->made = (uint16_t)((ms->made & ~mask) | low);
+    }
+    for (j = 0; j < motion.count; j++) {
+        motion_event_t *e = &motion.event[j];
+        uint32_t at = e->place & 63u;
+        if ((e->place >> 6) == k && at < len)
+            e->place = (uint16_t)(k << 6 | (at + (right ? 1u : len - 1u)) % len);
+    }
+    motion_unguard(f);
+    return 1;
+}
+static void seq_shift_knob(int32_t s)
+{
+    uint32_t len = tl_len(TSEL);
+    int right = s > 0;
+    if (sh_key != sh_now()) {                       /* (another pattern came in while held) */
+        sh_key = sh_now();
+        sh_n = 0;
+    }
+    for (; s; s += right ? -1 : 1) {
+        if (!seq_rotate1(TSEL, right)) {
+            ui_message("MICRO: STEPS 1-16 ONLY");
+            break;
+        }
+        sh_n = (uint8_t)((sh_n + (right ? 1u : len - 1u)) % len);
+    }
+    ui.force = 1;
+}
+static void seq_shift_undo(void)
+{
+    uint32_t len = tl_len(TSEL);
+    if (sh_key != sh_now() || !sh_n)
+        return;
+    if (sh_n <= len / 2u)
+        seq_shift_knob(-(int32_t)sh_n);
+    else
+        seq_shift_knob((int32_t)(len - sh_n));
+}
+
 /* the layer opened: once seen, no more hint; SET: what OCT- will put back */
 static void layer_opened(uint32_t l)
 {
@@ -255,6 +326,8 @@ static void layer_opened(uint32_t l)
     lys.trk = song.sel;
     lys.loaded = 0;
     lys.cook = 0;
+    sh_n = 0;
+    sh_key = sh_now();
     if (l == LAYER_SEQ || l == LAYER_REC) {             /* the track as it is now (OCT-): ((2.0) the undo copy of the */
         upin.pin = 0;                                   /* first change, ui.c upin) */
         upin.pin_next = 1;
@@ -666,6 +739,8 @@ static void layer_knob(uint32_t k, int32_t s)
             lys.rp_dirty = 1;
         }
     } else if (l == LAYER_SEQ) {                        /* (Micro) KNOB 1: the parts of the cursor step (0: none) */
+        if (k == 1u && s)
+            seq_shift_knob(s);
         if (k == 0u && !drum_track(TSEL) && ui.cursor < MIC_STEPS) {
             mic_set_div(TSEL, ui.cursor, (uint32_t)clamp((int32_t)mic_divs(TSEL, ui.cursor) + s, 0, (int32_t)MIC_MAX));
             ui.force = 1;
@@ -754,6 +829,7 @@ static uint32_t layer_oct(uint32_t pressed, uint32_t oct)
                 ui_rec_prefs = (uint8_t)lys.v[0];
                 rp_apply();
             } else {
+                seq_shift_undo();
                 for (k = 0; k < 4u; k++)
                     t->p[P_SLEN + k] = lys.v[k];
             }
@@ -1195,8 +1271,14 @@ static void layer_euclid(void)
 static void layer_seq(void)
 {
     /* (Micro) SEQ held: no tools, no keys: KNOB 1 divides the cursor step into parts (micro.c), shown on the cards */
+    uint32_t len = tl_len(TSEL), i;                     /* (the steps with something, to watch KNOB 2 move them) */
+    for (i = 0; i < len; i++) {
+        const step_t *s = &TSEL->step[i];
+        uint16_t c = step_lanes(s) || s->time == ST_TIE || (s->time == ST_NOTE && s->n) ? T_THEME : T_RAISE;
+        cv_rrect(8 + 14 * (int32_t)(i % 16u), 4 + 11 * (int32_t)(i / 16u), 12, 9, 2, c, T_BG);
+    }
     cv_text_in(0, 52, 240, &AF_S, "KNOB 1: PARTS OF THE STEP", T_DIM, T_BG);
-    cv_text_in(0, 66, 240, &AF_S, "SEQ > MICRO EDITS THEM", T_DIM, T_BG);
+    cv_text_in(0, 66, 240, &AF_S, "KNOB 2: SHIFT ALL STEPS", T_DIM, T_BG);
 }
 
 /* REC: a row a key (26 px, 4 apart): the key's cell (its note, icon and name), then CLEAR's track and what it holds,
@@ -1294,7 +1376,14 @@ static void layer_cards(uint32_t l)
         if (d)
             fmt_int(val, (int32_t)d);
         draw_column(0, "PARTS", d ? val : "OFF", "", d ? VR_LIVE : VR_DIM, (int32_t)d * 1000 / (int32_t)MIC_MAX, ICON_STEPS);
-        for (c = 1; c < 4u; c++)
+        {
+            uint32_t len = tl_len(TSEL);                /* +n: later, -n: earlier (the nearer way round) */
+            int32_t v = sh_key != sh_now() ? 0 : sh_n <= len / 2u ? (int32_t)sh_n : (int32_t)sh_n - (int32_t)len;
+            char sv[8] = {v < 0 ? '-' : '+'};
+            fmt_int(sv + 1, v < 0 ? -v : v);
+            draw_column(1, "SHIFT", v ? sv : "0", "", v ? VR_LIVE : VR_DIM, -1, ICON_STEPS);
+        }
+        for (c = 2; c < 4u; c++)
             draw_column(c, "", "", "", VR_THEME, -1, ICON_NONE);
     } else if (0) {                                     /* ((1.3) EUCLID: HITS STEPS ROT, the lane (DRUM)) */
         fmt_int(val, eu.hits);
@@ -1338,7 +1427,7 @@ static void draw_layer(void)
         sig += bank_gen() * 31u + launch_mode() * 5u + song.sel * 977u + perf_sig() * 131u +
                perf_scenes() * 1299709u + (scene_now() + 1u) * 15485863u + (uint32_t)stage_pending() * 32452843u;
     else if (l == LAYER_SEQ)
-        sig += mic_divs(TSEL, ui.cursor) * 524287u + (uint32_t)drum_track(TSEL) * 31u + ui.lane * 5u + (uint32_t)TSEL->p[P_E0] * 131u + song.sel * 977u +
+        sig += mic_divs(TSEL, ui.cursor) * 524287u + sh_n * 7919u + (uint32_t)TSEL->p[P_SLEN] * 4099u + (uint32_t)drum_track(TSEL) * 31u + ui.lane * 5u + (uint32_t)TSEL->p[P_E0] * 131u + song.sel * 977u +
                (eu.on ? 7u + eu.hits * 13u + eu.steps * 1031u + eu.rot * 65537u + (uint32_t)TSEL->p[P_SLEN] * 257u : 0u);
     else
         sig += snd_id() * 31u + (uint32_t)preset_favorite() * 5u + up_gen * 101u + song.sel * 977u +
