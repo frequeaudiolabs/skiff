@@ -534,6 +534,42 @@ EXPORT uint32_t web_syx(void)
     }
     return n;
 }
+#if !FELUCCA_CAST                       /* (the cast's builds have the whole editor.c: not these again) */
+/* the whole archive, by the unit's own code (firmware/src/editor_backup.c: LIST GET PUT, as over USB), so the page's
+ * file is the unit's. web_bk_in(): the request's bytes; web_bk(cmd, n) -> the reply's length, in web_bk_out() */
+enum { ED_BACKUP_LIST = 65, ED_BACKUP_GET, ED_BACKUP_PUT };      /* (editor.c's) */
+static uint8_t ed_out[600], ed_smp_buf[512] __attribute__((aligned(4))), web_bk_req[600];
+static uint32_t ed_n;
+static void ed_b(uint32_t v) { if (ed_n < sizeof ed_out) ed_out[ed_n++] = (uint8_t)(v & 0x7Fu); }
+static int ed_flash_stop(void) { return transport_busy(); }      /* (playing: "stop first"; no audio IRQ to wait for) */
+static uint32_t ed_unpack7(const uint8_t *a, uint32_t na, uint8_t *out, uint32_t max)
+{
+    uint32_t n = 0;
+    while (na && n < max) {
+        uint32_t m = *a++, j;
+        na--;
+        uint32_t k = na > 7u ? 7u : na;
+        if (!k || n + k > max || (m >> k))
+            return 0;
+        for (j = 0; j < k; j++, na--)
+            out[n++] = (uint8_t)(*a++ | ((m >> j) & 1u) << 7);
+    }
+    return na ? 0u : n;
+}
+#include "../../firmware/src/editor_backup.c"
+EXPORT uint8_t *web_bk_in(void) { return web_bk_req; }
+EXPORT uint8_t *web_bk_out(void) { return ed_out; }
+EXPORT uint32_t web_bk(uint32_t cmd, uint32_t n)
+{
+    ed_n = 0;
+    if (n > sizeof web_bk_req || !ed_backup_handle(cmd, web_bk_req, n))
+        return 0;
+    /* the current music taken: into the autosave now, so a reload of the page keeps it */
+    if (cmd == ED_BACKUP_PUT && n == 2u && web_bk_req[0] == 2u && web_bk_req[1] == 0u && ed_n == 3u && !ed_out[2])
+        (void)st_save(OBJ_AUTOSAVE, ED_BK_RAW, ed_bk_len);
+    return ed_n;
+}
+#endif
 EXPORT uint8_t *web_nor(void) { return nor; }
 EXPORT uint32_t web_nor_size(void) { return sizeof nor; }
 EXPORT void web_nor_erase(void) { memset(nor, 0xFF, sizeof nor); }

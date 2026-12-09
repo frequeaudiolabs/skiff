@@ -79,6 +79,13 @@ footer small { font-size: 11px; opacity: .8; }
   <div class="start" id="start"><button id="go" type="button">Switch on</button><p id="status" hidden></p></div>
 </div>
 
+<p class="keys" id="bk">丸ごと:
+  <button type="button" data-from="emu" data-to="file">エミュ→ファイル</button>
+  <button type="button" data-from="file" data-to="emu">ファイル→エミュ</button>
+  <button type="button" data-from="unit" data-to="file">実機→ファイル</button>
+  <button type="button" data-from="file" data-to="unit">ファイル→実機</button><br>
+  <span id="bkmsg" role="status"></span><input type="file" id="bkfile" accept=".json,application/json" hidden></p>
+
 <p class="keys"><button id="syx" type="button">音色を書き出す (.syx)</button> <span id="syxmsg" role="status"></span></p>
 
 <p class="keys">
@@ -387,6 +394,7 @@ async function switchOn() {
         if (m.type === "ready") res();
         else if (m.type === "error") rej(new Error(m.message));
         else if (m.type === "syx") saveSyx(m);
+        else if (m.type === "bk") bkWait.get(m.id)?.(m.reply);
         else if (m.type === "frame") {
           if (m.fb) drawScreen(m.fb);
           if (m.leds) drawLights(lastLeds = m.leds, m.anim);
@@ -414,6 +422,82 @@ async function switchOn() {
   }
 }
 document.getElementById("go").addEventListener("click", switchOn);
+
+// ---- the whole archive (the editor's backup file): emulator <-> file <-> FM-1 over USB
+const bkWait = new Map();
+let bkSeq = 0;
+const bkSay = (s) => { document.getElementById("bkmsg").textContent = s; };
+const emuRequest = ([cmd, args]) => new Promise((res, rej) => {
+  const id = ++bkSeq, timer = setTimeout(() => { bkWait.delete(id); rej(new Error("エミュが応答しません")); }, 5000);
+  bkWait.set(id, (reply) => { clearTimeout(timer); bkWait.delete(id); res(reply); });
+  send({ type: "bk", id, cmd, args });
+});
+async function openUnit(lib) {
+  if (!navigator.requestMIDIAccess) throw new Error("このブラウザはUSB-MIDIが使えません(ChromeかEdgeで)");
+  const access = await navigator.requestMIDIAccess({ sysex: true });
+  const name = /fm-1|felucca|composite|sinco|usb-midi/i;
+  const pairs = [...access.inputs.values()].filter((i) => i.state !== "disconnected" && name.test(i.name || ""))
+    .map((i) => [i, [...access.outputs.values()].find((o) => o.name === i.name && o.state !== "disconnected")])
+    .filter((p) => p[1]).sort((a, b) => /felucca/i.test(b[0].name) - /felucca/i.test(a[0].name));
+  if (!pairs.length) throw new Error("FM-1が見つかりません。USBでつないでください");
+  const [input, output] = pairs[0], before = input.onmidimessage;
+  await input.open();
+  const c = new lib.BackupConnection(input, output);
+  return { request: (r, o) => c.request(r, o), close: () => { c.close(); input.onmidimessage = before; } };
+}
+const stamp = () => new Date().toISOString().replace(/[-:]/g, "").slice(0, 15);
+function saveFile(name, data) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const pickFile = () => new Promise((res) => {
+  const f = document.getElementById("bkfile");
+  f.value = "";
+  f.onchange = () => res(f.files[0]);
+  f.oncancel = () => res(null);
+  f.click();
+});
+const progress = (what) => (done, total) => bkSay(`${what} ${Math.round(100 * done / (total || 1))}%`);
+async function transfer(from, to) {
+  if (!node && (from === "emu" || to === "emu")) return bkSay("先に Switch on を押してください");
+  let unit = null;
+  try {
+    const picked = from === "file" ? await pickFile() : null;
+    if (from === "file" && !picked) return;
+    const lib = await import("./fm1backup.js");
+    const text = picked ? await picked.text() : null;
+    if (text) lib.readBackup(text);                                      // a bad file: stop before anything
+    if (from === "file" && !confirm(`${to === "unit" ? "実機" : "エミュ"}の曲・パターン・ユーザー音色を、すべてこのファイルの中身に入れ替えます。よいですか？`)) return;
+    if (from === "unit" || to === "unit") unit = await openUnit(lib);
+    const request = (from === "unit" || to === "unit") ? unit.request : emuRequest;
+    if (to === "file") {
+      saveFile(`fm1-${from}-${stamp()}.json`, await lib.captureBackup(request, "Skiff", progress("読み出し中")));
+      return bkSay("ファイルを保存しました");
+    }
+    // first the destination as it is now, into a file: the way back
+    saveFile(`fm1-before-${to}-${stamp()}.json`, await lib.captureBackup(request, "Skiff", progress("今の中身を退避中")));
+    // not written: 1 (the device's settings and panel) and 32..34 (user samples)
+    const only = lib.BACKUP_IDS.filter((id) => id !== 1 && id < 32);
+    await lib.restoreBackup(request, text, progress("書き込み中"), only);
+    bkSay("入れ替えが終わりました");
+  } catch (e) {
+    bkSay("できませんでした: " + (/Stop playback/.test(e.message) ? "再生を止めてから、もう一度" : e.message));
+  } finally {
+    unit?.close();
+  }
+}
+for (const b of document.querySelectorAll("#bk button"))
+  b.addEventListener("click", () => {
+    b.blur();
+    const all = document.querySelectorAll("#bk button");
+    all.forEach((x) => { x.disabled = true; });
+    transfer(b.dataset.from, b.dataset.to).finally(() => all.forEach((x) => { x.disabled = false; }));
+  });
 
 // the selected track's PRO5 / JUN6 sound into a .syx file (for pro5_syx/ or jun6_syx/)
 const syxSay = (s) => { document.getElementById("syxmsg").textContent = s; };
