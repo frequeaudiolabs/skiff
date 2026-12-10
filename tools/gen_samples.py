@@ -9,8 +9,8 @@ naming), single-cycle waves get their root from rate / loop length.
 The ADPCM state at the loop start is stored so loops restart exactly.
 
 Libraries:
-  cc0        assets/samples-cc0/ (tools/fetch_cc0.py, Versilian Studios, CC0):
-             PIANO, FLUTE, SAX (set 1, once TRANH, and set 4, once PERC, are aliases of PIANO)
+  lofi-kit   assets/lofi-kit/ (tools/make_lofi_kit.py, or your own wavs): LOFI KIT, one set, 16 hits a key from F3
+             (the other indices, once PIANO TRANH FLUTE SAX PERC, are aliases of it)
 SAMPLE's factory presets end before set 4 (SMP_PERC_SLOT); every sample set and SET / USR
 index stays in its original place.
 A retired set keeps its index as an alias: the original's name and zones (no data), and a
@@ -50,16 +50,18 @@ from sampleio import detect_hz, hz_to_midi, ima_encode, key_split, onset, peak, 
 
 SRC = Path(__file__).resolve().parents[1]
 CACHE = SRC / "build" / "gen_samples.cache"
-CC0 = SRC / "assets" / "samples-cc0"
+LOFI = SRC / "assets" / "lofi-kit"          # (Skiff fork) the LOFI KIT: tools/make_lofi_kit.py, or your own wavs
 BREAKS = SRC / "assets" / "breaks"           # (Skiff phase 9) SLICE's BREAK and FUNK
 TR = 22050                                   # stored sample rate
 
-# CC0 library: set -> kind ("oneshot" decaying, "sus" looped sustain, "kit" one sample per key)
-# Built-in sets (piano, flute, sax); the other slots of the 8 are for the user (USR1-3, loaded
-# from the web editor). TRANH was removed (66 KB of flash); its index 1 stays, an alias of PIANO
-# ("alias": the set named). PERC (the GM kit) was removed (66 KB); its index 4 stays, an alias of
-# PIANO too (PERC_SLOT; its sounds load as the DRUM engine)
-CC0_SETS = [("PIANO", "oneshot"), ("PIANO", "alias"), ("FLUTE", "sus"), ("SAX", "sus"), ("PIANO", "alias")]
+# (Skiff fork) The one built-in set is the LOFI KIT: sixteen drum one-shots, one a key from F3, 26.04 kHz (an SP-1200's),
+# assets/lofi-kit/*.wav in file-name order. The other indices keep their places as aliases of it (the sets that were
+# PIANO, TRANH, FLUTE, SAX and PERC: a sound or a song that named one plays the kit): "alias" = the set named. USR1-3 are
+# the user's (the web editor; SMK-37 builds), after them. set -> kind ("oneshot" decaying, "sus" looped sustain, "kit"
+# one sample per key)
+CC0_SETS = [("LOFI KIT", "kit"), ("LOFI KIT", "alias"), ("LOFI KIT", "alias"), ("LOFI KIT", "alias"), ("LOFI KIT", "alias")]
+SET_DIR = {"LOFI KIT": LOFI}                 # a set's folder
+SET_RATE = {"LOFI KIT": 26040}               # a set's stored rate (else TR)
 PERC_SLOT = 4                                # core.h SMP_SET_PERC: SAMPLE's factory presets end before it
 MEASURED_TUNING = ()                         # sets whose recordings are not at A440 (was TRANH, ~+35 ct)
 
@@ -73,19 +75,19 @@ SLC_GRID, SLC_AUTO, SLC_HOP = 128, 32, 32   # eng_slice.c slc_src_t, its AUTO de
 
 ENV = {"wave":(5, 80, 100, 50), "kit": (0, 127, 127, 60), "multi": (0, 85, 0, 75),
        "oneshot": (0, 127, 127, 70), "sus": (12, 80, 120, 60)}
-SET_TAG = {"PIANO": "PT_KEYS", "FLUTE": "PT_LEAD", "SAX": "PT_LEAD"}   # (Skiff phase 9) core.h PT_*: PRESETS' LIST
-SET_VARIANTS = [   # (Skiff phase 9) SAMPLE's presets after PERC's slot: (name, e, env, mono, fx, tag[, more]), apply9.py
-    ("LOFI PIANO", [0, 0, 110, 1, 30, 0, 30, 0], [0, 127, 127, 70], 0, [40, 10, 20, 40], "PT_KEYS", [("P_DTYPE", 3), ("P_LRATE", 40), ("P_LD_PIT", 8)]),
-    ("MUSIC BOX", [0, 24, 0, 0, 110, 0, 0, 0], [0, 90, 0, 80], 0, [0, 30, 40, 60], "PT_PLUCK"),
-    ("FLUTE PAD", [2, 0, 0, 1, 90, 0, 0, 0], [80, 90, 120, 100], 0, [0, 60, 25, 90], "PT_PAD"),
-    ("DARK SAX", [3, -12, 0, 1, 26, 0, 48, 0], [22, 80, 120, 55], 1, [0, 15, 20, 60], "PT_LEAD", [("P_LD_PIT", 8), ("P_LRATE", 84), ("P_LFADE", 100)]),
-    ("KOTO", [0, 12, 0, 0, 120, 0, 22, 0], [0, 72, 0, 50], 0, [0, 0, 25, 30], "PT_PLUCK", [("P_ED_PIT", 2)]),
+SET_TAG = {"LOFI KIT": "PT_DRUM"}   # (Skiff phase 9) core.h PT_*: PRESETS' LIST
+SET_VARIANTS = [   # SAMPLE's presets after the sets' own: (name, e, env, mono, fx, tag[, more]); e: SET PITCH BITS LOOP CUTOFF HOLD - DRIVE
+    ("CLEAN KIT", [0, 0, 0, 0, 127, 0, 0, 0], [0, 127, 127, 60], 0, [0, 0, 0, 0], "PT_DRUM"),
+    ("DUSTY KIT", [0, 0, 70, 0, 96, 1, 0, 24], [0, 127, 127, 60], 0, [0, 0, 0, 0], "PT_DRUM"),
+    ("CRUSH KIT", [0, 0, 100, 0, 80, 1, 0, 40], [0, 127, 127, 60], 0, [0, 0, 0, 0], "PT_DRUM"),
+    ("TAPE KIT", [0, 0, 40, 0, 70, 0, 0, 18], [0, 127, 127, 60], 0, [0, 0, 0, 0], "PT_DRUM"),
 ]
+KIT_PRESET = [40, 0, 118, 1]                 # the kit's own preset: BITS 40 (12 bit), CUTOFF 118, HOLD on (the SP-1200's way)
 
 # PIANO's notes cut to 0.75 s (saves flash), faded out over the last SET_FADE s; (Skiff 1.3) FLUTE's and SAX's to 0.68 s:
 # their sustain loops (from 0.40 s) half as long, 0.28 s (18 KB of flash for 1.3's features)
-SET_KEEP = {"PIANO": 0.75, "FLUTE": 0.68, "SAX": 0.68}
-SET_FADE = {"PIANO": 0.15}
+SET_KEEP = {"LOFI KIT": 1.2}
+SET_FADE = {"LOFI KIT": 0.006}
 
 _wavs = {}
 
@@ -112,7 +114,8 @@ def name_note(name):
 
 def cc0_entries(setname, kind):
     """-> [(file name, int16 samples at TR, loop or None, root)]"""
-    files = sorted((CC0 / setname).glob("*.wav"))
+    files = sorted(SET_DIR.get(setname, LOFI).glob("*.wav"))[:16]
+    tr = SET_RATE.get(setname, TR)
     out = []
     if kind != "kit":
         # octave convention of this set (C4 = 60 or C3 = 60): YIN votes, the names give the notes
@@ -141,21 +144,21 @@ def cc0_entries(setname, kind):
                     root = det
         else:
             root = hz_to_midi(detect_hz(x, sr))
-        x = resample(x, sr, TR)
+        x = resample(x, sr, tr)
         keep = SET_KEEP.get(setname) or {"oneshot": 1.0, "sus": 0.95, "kit": 0.6}[kind]
-        x = x[:int(keep * TR)]
+        x = x[:int(keep * tr)]
         n = len(x)
         if kind == "sus":                            # crossfaded sustain loop in the steady part
-            ls, le, xf = int(0.40 * TR), n - 1, int(0.06 * TR)
+            ls, le, xf = int(0.40 * tr), n - 1, int(0.06 * tr)
             for i in range(xf):
                 a = i / xf
                 x[le - xf + i] = x[le - xf + i] * (1 - a) + x[ls - xf + i] * a
             loop = (ls, le)
         else:
             if setname in SET_FADE:                  # a shortened set: a long raised-cosine fade-out
-                cos_fade(x, int(SET_FADE[setname] * TR))
+                cos_fade(x, int(SET_FADE[setname] * tr))
             else:
-                fade = int(0.08 * TR)
+                fade = int(0.08 * tr)
                 for i in range(fade):
                     x[n - fade + i] *= 1 - i / fade
             loop = None
@@ -285,7 +288,7 @@ class Builder:
         for k, (_, s, loop, root) in enumerate(cc0_entries(name, kind)):
             ls, le = loop if loop else (len(s), len(s))
             off, st = self.add(s, ls)
-            entries.append(dict(off=off, n=len(s), ls=ls, le=le, looped=bool(loop), sr=TR,
+            entries.append(dict(off=off, n=len(s), ls=ls, le=le, looped=bool(loop), sr=SET_RATE.get(name, TR),
                                 root16=int(round(root * 16)), pred=st[0], idx=st[1],
                                 key=KIT_BASE + k if kind == "kit" else None))
         self.add_set(name, kind, entries)
@@ -332,7 +335,8 @@ class Builder:
             a, d, s_, r = ENV[k]
             loop = 0 if k == "kit" else 1
             si = self.alias.get(i, i)                   # an alias: the original's preset (hidden by its name)
-            L.append(f'    {{"{name}", {{{si}, 0, 0, {loop}, 127, 0, 0, 0}}, {{{a}, {d}, {s_}, {r}}}, 0, 0, '
+            bits, cut, hold = (KIT_PRESET[0], KIT_PRESET[2], KIT_PRESET[3]) if k == "kit" else (0, 127, 0)
+            L.append(f'    {{"{name}", {{{si}, 0, {bits}, {loop}, {cut}, {hold}, 0, 0}}, {{{a}, {d}, {s_}, {r}}}, 0, 0, '
                      f'TAG({SET_TAG.get(name, "PT_NONE")})}},')
         for name, e, env, mono, fx, tag, *more in var:  # (more: [(id, value)], as the engines' MORE)
             mo = ", ".join(f"{{{i}, {v}}}" for i, v in more[0]) if more else ""
@@ -407,7 +411,7 @@ def input_key(have_cc0):
     h.update(repr((sys.version_info[:2], have_cc0, slice_on())).encode())   # sum() differs across versions
     files = sorted(BREAKS.glob("*.wav"))
     if have_cc0:
-        files += sorted(CC0.glob("*/*.wav"))
+        files += sorted(LOFI.glob("*.wav"))
     for p in files:
         h.update(str(p.relative_to(SRC)).encode() + b"\0")
         h.update(hashlib.sha256(p.read_bytes()).digest())
@@ -415,9 +419,9 @@ def input_key(have_cc0):
 
 
 def main(out):
-    have_cc0 = CC0.exists() and any(CC0.glob("*/*.wav"))
+    have_cc0 = LOFI.exists() and any(LOFI.glob("*.wav"))
     if not have_cc0:
-        print("samples: CC0 library not fetched (tools/fetch_cc0.py) - no SAMPLE sets")
+        print("samples: assets/lofi-kit/ has no wavs (tools/make_lofi_kit.py) - no SAMPLE sets")
     key = input_key(have_cc0)
     try:
         ck, summary, text = CACHE.read_text().split("\n", 2)

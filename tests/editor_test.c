@@ -1189,7 +1189,8 @@ static int light_tracks(void)
     e0 = TSEL->eng_req;
     a[0] = 5;
     request(ED_UP_LOAD, a, 1);
-    bad += check("  a user preset of GRAIN: refused (light)", ok && (light ? TSEL->eng_req == e0 : TSEL->eng_req == ENGI_GRAIN));
+    if (FELUCCA_GRAIN)                               /* (Skiff fork: GRAIN is left out by default) */
+        bad += check("  a user preset of GRAIN: refused (light)", ok && (light ? TSEL->eng_req == e0 : TSEL->eng_req == ENGI_GRAIN));
     reset();
     set_engine_of(&trk[0], ENGI_PHYS);
     (void)up_store(6, "PHY");

@@ -86,11 +86,13 @@ in `tools/build.py`: the host tests build the console in):
 
 ## Samples
 
-The CC0 instrument samples that the SAMPLE engine uses are in `assets/samples-cc0/`
-(Versilian Studios, see `ATTRIBUTION.txt` there). `tools/fetch_cc0.py` downloads them
-again from the source repositories. Without that folder the build still works, with no
-instrument sets in the SAMPLE engine and no PIANO in SLICE (the PIANO set's middle C): they play a plain sine
-at the note's pitch instead, and the screen says NO SAMPLE.
+(Skiff fork) The SAMPLE engine's one built-in set is the LOFI KIT: the wav files in `assets/lofi-kit/`, in file-name
+order, the first on the key F3 (16 at most; each cut at 1.2 s and stored as 4 bit ADPCM at 26.04 kHz). They are made by
+`tools/make_lofi_kit.py` (synthesized: no recording), and you can put your own wavs there instead (the same names, or any
+names: the order of the names is the order of the keys). Without wavs in that folder the build still works, with no set in
+the SAMPLE engine: it plays a plain sine at the note's pitch, and the screen says NO SAMPLE.
+The SAMPLE engine's HOLD (EDIT, the TONE page) plays the samples without interpolation, BITS takes bits off (40 = 12 bit): together
+the SP-1200's grit.
 
 ## Browser emulator
 

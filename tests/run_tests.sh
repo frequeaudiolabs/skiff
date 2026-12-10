@@ -459,6 +459,8 @@ EOF
         python3 tools/gen_ajuno_bank.py "$OUT/aj6_bank/ajuno_bank.h" "$OUT/aj6_syx" &&
         $CC -O2 -w -ffp-contract=off -I"$OUT/aj6_bank" -Ibuild/gen -Ifirmware/src -o "$OUT/aj6_test" tests/aj6_test.c -lm
     run "AJ6: its 32 places, every sound plays and ends, six voices, the multi-stage envelopes (attack, levels, pluck, release, key), velocity, every saw / pulse / sub wave keeps the pitch, range, high-pass, gate mode, EDIT, bounded at full resonance, the record, the frames" "$OUT/aj6_test"
+    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/lofikit_test" tests/lofikit_test.c -lm
+    run "LOFI KIT: the one built-in SAMPLE set, 16 hits a key from F3 each sounds and ends, the retired set numbers play it, HOLD and BITS" "$OUT/lofikit_test"
     mkdir -p build/jun6_demo
     run "JUN6: every sound plays and ends, six voices, EDIT, the range, sub, high-pass, gate mode, envelope polarity, LFO, keys, names, bounded at full resonance, demos" "$OUT/jun6_test" build/jun6_demo
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/noise_test" tests/noise_test.c -lm

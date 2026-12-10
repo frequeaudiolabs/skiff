@@ -258,6 +258,8 @@ static __attribute__((noinline)) void sample_declick(voice_t *v, int32_t *out, u
     v->s[5] = off;
 }
 
+static const char *const N_HOLD[] = {"LIN", "HOLD"};   /* (Skiff fork) HOLD: no interpolation between the samples (an SP-1200's grit) */
+
 static void sample_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     const int16_t *p = t->p;
@@ -266,7 +268,7 @@ static void sample_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, cons
     int32_t d16 = clamp(m->pitch16 + p[P_E1] * 16 - z->root16, -1536, 576);   /* <= 3 octaves up: bounded decode load */
     uint32_t r = pow2_q16(d16), stepq = (r >> 8) * (z->rate >> 8);   /* Q16 samples per output */
     int32_t bits = p[P_E2], lp = 4000 + ((clamp((p[P_E4] << 8) + m->cutoff, 0, 127 << 8) * 28767) >> 15);
-    int32_t drv = p[P_E6], sh = bits / 10;
+    int32_t drv = p[P_E6], sh = bits / 10, fmask = p[P_E5] ? 0 : 0x7FFF;   /* (HOLD: the fraction counts for nothing) */
     if (v->s[6] == 2) {                               /* no sample data: the sine at the note's pitch + TUNE */
         smp_sine(out, n, m, p[P_E1] * 16, lp, &v->ph[0], &v->s[7]);
         return;
@@ -294,7 +296,7 @@ static void sample_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, cons
             }
             v->s[3] = sample_next(z, v, p[P_E3]);
         }
-        s = v->s[2] + (((v->s[3] - v->s[2]) * (int32_t)(frac >> 1)) >> 15);
+        s = v->s[2] + (((v->s[3] - v->s[2]) * ((int32_t)(frac >> 1) & fmask)) >> 15);
         if (sh)                                       /* BITS: 0 = clean, up to 12 bits removed */
             s = (s >> sh) << sh;
         if (drv)
@@ -318,7 +320,7 @@ static const engine_t ENG_SAMPLE = {
         {"BITS", 0, 0, 127, 0, F_INT, 0},
         {"LOOP", N_ONOFF_E, 0, 1, 1, F_ENUM, 0},
         {"CUTOFF", 0, 0, 127, 127, F_INT, 0},
-        {"-", 0, 0, 0, 0, F_INT, 0},
+        {"HOLD", N_HOLD, 0, 1, 0, F_ENUM, 0},
         {"DRIVE", 0, 0, 127, 0, F_PCT, 0},
         {"-", 0, 0, 0, 0, F_INT, 0},
     },

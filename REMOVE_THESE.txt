@@ -1,0 +1,4 @@
+Delete these from the repository (GitHub: open the folder, ... > Delete directory):
+
+assets/samples-cc0/   (the whole folder: PIANO, FLUTE, SAX wavs, 4.5 MB)
+tools/fetch_cc0.py
