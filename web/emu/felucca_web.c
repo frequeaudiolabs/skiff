@@ -471,7 +471,7 @@ EXPORT void web_render(uint32_t n)
 }
 
 /* the flash: erased, then the page's saved sectors (web_nor), then boot */
-/* the selected track's PRO5 or JUN6 sound as the instrument's .syx (what tools/gen_*_bank.py reads), EDIT's offsets
+/* the selected track's PRO5, JUN6 or AJ6 sound as the instrument's (AJ6: its own) .syx (what tools/gen_*_bank.py reads), EDIT's offsets
  * folded in. web_syx_name(): the PRO5 name, filled by the page. Returns the bytes in web_syx_buf(), 0: another engine */
 static uint8_t web_syx_out[160], web_syx_nm[21];
 EXPORT uint8_t *web_syx_buf(void) { return web_syx_out; }
@@ -529,6 +529,25 @@ EXPORT uint32_t web_syx(void)
         r[J6_SW2] = J6_SW2(clamp(p[P_J6_HPF], 0, 3), p[P_J6_VCA] != 0, p[P_J6_POL] != 0, p[P_J6_PWMS] == 0);
         o[n++] = 0xF0; o[n++] = 0x41; o[n++] = 0x30; o[n++] = 0; o[n++] = 0;
         for (k = 0; k < J6_RAW; k++)
+            o[n++] = r[k];
+        o[n++] = 0xF7;
+    } else if (t->engine == ENGI_AJ6) {          /* AJ6's own frame (tools/gen_ajuno_bank.py): F0 7D 41 4A 36 <chorus> <39 values> F7 */
+        uint8_t r[AJ_RAW];
+        int32_t ch = p[P_CHOR];
+        for (k = 0; k < AJ_RAW; k++)
+            r[k] = (uint8_t)clamp(p[P_X0 + k], 0, 127);
+        web_syx_add(&r[P_AJ_CUT - P_X0], p[P_E0]);
+        web_syx_add(&r[P_AJ_RES - P_X0], p[P_E1]);
+        web_syx_add(&r[P_AJ_ENV - P_X0], p[P_E2]);
+        web_syx_add(&r[P_AJ_PW - P_X0], p[P_E4]);
+        web_syx_add(&r[P_AJ_SUBL - P_X0], p[P_E5]);
+        web_syx_add(&r[P_AJ_FT + AJ_T1 - P_X0], p[P_E6]);
+        web_syx_add(&r[P_AJ_AT + AJ_T1 - P_X0], p[P_E6]);
+        web_syx_add(&r[P_AJ_FT + AJ_T4 - P_X0], p[P_E7]);
+        web_syx_add(&r[P_AJ_AT + AJ_T4 - P_X0], p[P_E7]);
+        o[n++] = 0xF0; o[n++] = 0x7D; o[n++] = 0x41; o[n++] = 0x4A; o[n++] = 0x36;
+        o[n++] = (uint8_t)(ch <= 0 ? 0 : ch < 58 ? 1 : 2);
+        for (k = 0; k < AJ_RAW; k++)
             o[n++] = r[k];
         o[n++] = 0xF7;
     }
@@ -699,10 +718,10 @@ EXPORT uint8_t *web_anim_levels(void)
 /* for the test and the bench (web/emu/emu_test.mjs), a heavy song straight into the tracks (as hostsim's
  * renders set them): T1 FM6 PAD, T2 PHYS DRONE STRING (SYMP), T3 GRAIN CLOUD PAD, 4-note chords on all 16
  * steps, held; T4 DRUM, kick snare and hats; (Skiff phase 6) T5 a second kit, T6 SLICE. PLAY is the page's (or the
- * test's) to press */
+ * test's) to press. (Skiff fork: PHYS and GRAIN are left out: T2 is PRO5, T3 AJ6) */
 EXPORT void web_test_heavy(void)
 {
-    static const uint8_t ENG[3][2] = {{12, 4}, {ENGI_PHYS, 7}, {8, 0}};
+    static const uint8_t ENG[3][2] = {{12, 4}, {ENGI_PRO5, 0}, {ENGI_AJ6, 0}};
     static const uint8_t CH[4][4] = {{48, 55, 60, 64}, {45, 52, 57, 60}, {41, 48, 53, 57}, {43, 50, 55, 59}};
     uint32_t p, i;
     for (p = 0; p < 3u; p++) {

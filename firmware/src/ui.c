@@ -655,7 +655,7 @@ static uint32_t smx_zone(uint32_t *k)
 }
 static int smx_page_on(void) { return !ui.home && cur_page()->graph == GR_SMIX; }   /* (slice_store.c: saved once left) */
 
-static int xe_sheet(const engine_t *e) { return e == ENGINES[ENGI_JUN6] || e == ENGINES[ENGI_PRO5]; }
+static int xe_sheet(const engine_t *e) { return e == ENGINES[ENGI_JUN6] || e == ENGINES[ENGI_PRO5] || e == ENGINES[ENGI_AJ6]; }
 static int page_visible(uint32_t i)
 {
     const engine_t *e = ENGINES[TSEL->eng_req % NENGINES];
@@ -688,7 +688,7 @@ static int page_visible(uint32_t i)
 #endif
     if (PAGES[i].fam == FAM_EDIT && id >= P_X0 && id < P_X0 + NXSLOT) {       /* (Skiff) the engine's slots: its pages */
         const engine_t *xe = ENGINES[TSEL->eng_req % NENGINES];
-        return xe->xtitle && !xe_sheet(xe) && (id - P_X0) / 4u < ((uint32_t)xe->nx + 3u) / 4u;   /* ((Sheets) not JUN6, PRO5: their own sheet) */
+        return xe->xtitle && !xe_sheet(xe) && (id - P_X0) / 4u < ((uint32_t)xe->nx + 3u) / 4u;   /* ((Sheets) not JUN6, PRO5, AJ6: their own sheet) */
     }
     return !(PAGES[i].fam == FAM_EDIT && PAGES[i].id[0] >= P_FM1_ATK &&
              PAGES[i].id[0] <= P_FM4_LEVEL) || (FELUCCA_FM4 && TSEL->eng_req % NENGINES == ENGI_DIGITAL);

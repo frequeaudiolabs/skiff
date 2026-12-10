@@ -927,8 +927,8 @@ static int32_t wet[CTL];                                 /* (the dry mix and the
  * DIST / SLICER while it sounds or its tail runs. ENGINES[] order. An estimate: it only steers the split, the sound does
  * not depend on it */
 static uint16_t part_cost[NPART];                       /* the last block's, per track */
-static const uint16_t ENG_VCOST[NENGINES] = {163, 0, 162, 67, 70, 174, 144, 143, 189, 309, 113, 134, 181, FELUCCA_SLICE ? 129 : 150, 120, 330};   /* (PRO5 and JUN6 (slot 13): estimates until measured) */
-_Static_assert(NENGINES == 16, "ENG_VCOST: a cost per engine");
+static const uint16_t ENG_VCOST[NENGINES] = {163, 0, 162, 67, 70, 174, 144, 143, 189, 309, 113, 134, 181, FELUCCA_SLICE ? 129 : 150, 120, 330, 170};   /* (PRO5, JUN6 (slot 13) and AJ6: estimates until measured) */
+_Static_assert(NENGINES == 17, "ENG_VCOST: a cost per engine");
 #else
 static int32_t send_c[CTL], send_d[CTL], send_e[CTL], send_r[CTL], wet[CTL], mix_l[CTL], mix_r[CTL];
 #endif

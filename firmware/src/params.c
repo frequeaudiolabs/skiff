@@ -85,14 +85,14 @@ static const char *const N_MSRC[] = {"OFF", "LFO", "ENV", "VEL", "KEY", "RAND", 
 static const char *const N_MDST[] = {"OFF", "PITCH", "CUT", "SHP", "AMP", "PAN", "DIST", "CHO", "DLY", "REV", "RATE",
                                      "VIB", "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8",
                                      "DEPTH", "VEL", "TIME"};   /* ((1.3) the LFO's depth; at a note: VEL, TIME) */
-static const char *const N_ENGNAME[] = {"ANALOG", FELUCCA_FM4 ? "DIGITAL" : "-", "PHASE", "LOFI", "SAMPLE", "VOICE", "TRIO", "WHEEL", "GRAIN", "PHYS",
+static const char *const N_ENGNAME[] = {"ANALOG", FELUCCA_FM4 ? "DIGITAL" : "-", "PHASE", "LOFI", "SAMPLE", "VOICE", "TRIO", "WHEEL", FELUCCA_GRAIN ? "GRAIN" : "-", FELUCCA_PHYS ? "PHYS" : "-",
                                              "DRUM", "NOISE", "FM6",
 #if FELUCCA_SLICE
                                              "SLICE",
 #else
                                              "JUN6",
 #endif
-                                             "DRUM-X", "PRO5",
+                                             "DRUM-X", "PRO5", "AJ6",
 };
 
 #define PD(l, f, mn, mx, df) {l, 0, mn, mx, df, f, 0}
@@ -575,7 +575,7 @@ enum { GR_NONE, GR_ADSR, GR_LFO, GR_STEPS, GR_ARP, GR_SCALE, GR_FX, GR_ROLL, GR_
        GR_LMIX,                    /* (2.0, #36, the user's pick 1A) EDIT > LANE MIX: a kit's lane levels and pans */
        GR_FOLLOW,                  /* (2.1) SCL > FOLLOW: the chord it follows, as CHORD's (ui_graph.c graph_follow) */
        GR_FXDLY, GR_FXREV,
-       GR_J6SHEET, GR_P5SHEET,     /* (Sheets) EDIT > SOUND on JUN6, PRO5: their slots in groups (ui_xs.c) */
+       GR_J6SHEET, GR_P5SHEET, GR_AJSHEET,   /* (Sheets) EDIT > SOUND on JUN6, PRO5, AJ6: their slots in groups (ui_xs.c) */
        GR_MICRO                    /* (Micro) SEQ > MICRO: the selected step in its parts (micro.c) */
 };       /* (2.5) FX > DELAY, REVERB: the track's send beside the bus's own (page_desc) */
 
@@ -619,6 +619,7 @@ static const page_t PAGES[] = {
     /* (Skiff) the engine slots, four knobs a page: the pages the engine has (page_visible), its titles (xtitle) */
     {"J6 SOUND", FAM_EDIT, SC_TRACK, GR_J6SHEET, {0xFF, 0xFF, 0xFF, 0xFF}},   /* (Sheets) JUN6 only */
     {"P5 SOUND", FAM_EDIT, SC_TRACK, GR_P5SHEET, {0xFF, 0xFF, 0xFF, 0xFF}},   /* .. PRO5 only */
+    {"AJ SOUND", FAM_EDIT, SC_TRACK, GR_AJSHEET, {0xFF, 0xFF, 0xFF, 0xFF}},   /* .. AJ6 only */
     {"ENGINE 1", FAM_EDIT, SC_TRACK, GR_NONE, {P_X0 + 0, P_X0 + 1, P_X0 + 2, P_X0 + 3}},
     {"ENGINE 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_X0 + 4, P_X0 + 5, P_X0 + 6, P_X0 + 7}},
     {"ENGINE 3", FAM_EDIT, SC_TRACK, GR_NONE, {P_X0 + 8, P_X0 + 9, P_X0 + 10, P_X0 + 11}},

@@ -333,7 +333,8 @@ class WriteMeter:
 
 
 def model_of(text):
-    return text.split("_")[0].removeprefix("ota-")
+    m = text.split("_")[0]
+    return m[4:] if m.startswith("ota-") else m      # (str.removeprefix is Python 3.9's: this runs on 3.8 too)
 
 
 def same_model(a, b):

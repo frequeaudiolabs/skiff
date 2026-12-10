@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* The emulator's .syx export (web/emu/felucca_web.c web_syx): every PRO5 and JUN6 preset out and back in. */
+/* The emulator's .syx export (web/emu/felucca_web.c web_syx): every PRO5, JUN6 and AJ6 preset out and back in. */
 #include "../web/emu/felucca_web.c"
 int main(void)
 {
@@ -38,17 +38,36 @@ int main(void)
         j6_seed_raw(t->p, web_syx_out + 5);
         fails += memcmp(want, t->p, sizeof want) != 0 || ((web_syx_out[5 + J6_SW1] & 32) != 0) != (pi % 3u == 0u);
     }
+    t->engine = ENGI_AJ6;
+    for (pi = 0; pi < AJ_NALL; pi++) {                 /* AJ6's own frame: F0 7D 41 4A 36 <chorus> <39 values> F7 */
+        t->preset = (uint8_t)pi;
+        aj_seed(t->p, pi);
+        t->p[P_CHOR] = (int16_t)(pi % 3u == 0u ? 0 : pi % 3u == 1u ? 45 : 70);
+        n = web_syx();
+        if (n != 46u || web_syx_out[45] != 0xF7 || web_syx_out[1] != 0x7D || web_syx_out[2] != 0x41 || web_syx_out[3] != 0x4A ||
+            web_syx_out[4] != 0x36 || web_syx_out[5] != pi % 3u) { fails++; continue; }
+        memcpy(want, t->p, sizeof want);
+        aj_seed_raw(t->p, web_syx_out + 6);
+        fails += memcmp(want, t->p, sizeof want) != 0;
+    }
+    t->p[P_E0] = 10; t->p[P_E6] = 5; t->p[P_E7] = 7;        /* EDIT's offsets are folded in: CUTOFF, the first and the last times */
+    aj_seed(t->p, 0);
+    n = web_syx();
+    fails += n != 46u || web_syx_out[6 + 9] != 110 || web_syx_out[6 + 28] != 5 || web_syx_out[6 + 31] != 37 || web_syx_out[6 + 20] != 5 ||
+             web_syx_out[6 + 23] != 37;
+    memset(t->p + P_E0, 0, 8 * sizeof t->p[0]);
     t->engine = 0;
     fails += web_syx() != 0u;
     /* two sample files for the bank generators */
-    for (pi = 0; pi < 2u; pi++) {
-        FILE *f = fopen(pi ? "build/syxt/jun6/01_A.syx" : "build/syxt/pro5/01_A.syx", "wb");
-        t->engine = pi ? ENGI_JUN6 : ENGI_PRO5;
+    for (pi = 0; pi < 3u; pi++) {
+        FILE *f = fopen(pi == 2u ? "build/syxt/ajuno/01_A.syx" : pi ? "build/syxt/jun6/01_A.syx" : "build/syxt/pro5/01_A.syx", "wb");
+        t->engine = pi == 2u ? ENGI_AJ6 : pi ? ENGI_JUN6 : ENGI_PRO5;
         t->preset = 0;
-        if (pi) j6_seed(t->p, 0); else p5_seed(t->p, 0);
+        if (pi == 2u) aj_seed(t->p, 0); else if (pi) j6_seed(t->p, 0); else p5_seed(t->p, 0);
         n = web_syx();
         if (f) { fwrite(web_syx_out, 1, n, f); fclose(f); }
     }
-    printf("syx_export_test: %u presets + %u presets, %u failures\n", (unsigned)P5_NALL, (unsigned)J6_NALL, (unsigned)fails);
+    printf("syx_export_test: %u presets + %u presets + %u presets, %u failures\n", (unsigned)P5_NALL, (unsigned)J6_NALL, (unsigned)AJ_NALL,
+           (unsigned)fails);
     return fails != 0;
 }

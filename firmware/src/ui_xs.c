@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* (Sheets for JUN6 and PRO5) EDIT > SOUND on a JUN6 or PRO5 track (ui.c page_visible): the engine's slots (P_X0.., what the
+/* (Sheets for JUN6, PRO5 and AJ6) EDIT > SOUND on a JUN6, PRO5 or AJ6 track (ui.c page_visible): the engine's slots (P_X0.., what the
  * pages ENGINE 1.. held, four to a page) as one sheet of groups, the way DRUM-X's sound sheet is (ui_dx.c). Included by
  * ui_input.c.
  *   PRESETS: the group, sideways (OSC A, OSC B, MIX, FILTER ...: the chips on the panel's top).
@@ -19,7 +19,7 @@ typedef struct {
     const xs_group_t *g;
 } xs_t;
 #define XS_MAXW 3u                               /* the most rows a group has */
-static uint8_t xs_grp[2], xs_win[2];             /* [0] JUN6, [1] PRO5: the group, the row */
+static uint8_t xs_grp[3], xs_win[3];             /* [0] JUN6, [1] PRO5, [2] AJ6: the group, the row */
 
 static const xs_group_t XS_J6[4] = {
     {"OSC", "OSC", 2, {{0, 1, 2, 3}, {4, 5, 6, XS_NONE}}},                      /* WAVE RANGE SUB NOISE / PW PW BY HPF */
@@ -38,7 +38,15 @@ static const xs_group_t XS_P5[9] = {
     {"WHEEL", "WHL", 2, {{38, 39, 40, 41}, {42, XS_NONE, XS_NONE, XS_NONE}}},    /* MIX FA FB PWA / PWB */
     {"PLAY", "PLY", 1, {{48, 49, 51, 47}}},                                      /* GLIDE VINTAGE RELEASE ON, VEL AMP */
 };
-static const xs_t XS[2] = {{"J6 ", 4, XS_J6}, {"P5 ", 9, XS_P5}};
+static const xs_group_t XS_AJ[6] = {
+    {"OSC", "OSC", 2, {{0, 1, 2, 3}, {4, 5, 6, 7}}},                             /* SAW PULSE PW PWM / SUB WV SUB LVL NOISE RANGE */
+    {"VCF", "VCF", 2, {{8, 9, 10, 11}, {12, 13, 14, 15}}},                       /* HPF CUTOFF RES ENV AMT / KEY FLW ENV POL VCF LFO VCF DYN */
+    {"LFO", "LFO", 1, {{16, 17, 18, XS_NONE}}},                                  /* RATE DELAY VIBRATO */
+    {"F ENV", "FEN", 2, {{20, 21, 22, 23}, {24, 25, 26, 27}}},                   /* the filter's T1 T2 T3 T4 / L1 L2 L3 KF */
+    {"A ENV", "AEN", 2, {{28, 29, 30, 31}, {32, 33, 34, 35}}},                   /* the amplifier's */
+    {"VCA", "VCA", 1, {{36, 37, 38, XS_NONE}}},                                  /* VCA LVL DYN */
+};
+static const xs_t XS[3] = {{"J6 ", 4, XS_J6}, {"P5 ", 9, XS_P5}, {"AJ ", 6, XS_AJ}};
 
 static const xs_group_t *xs_g(uint32_t e) { return &XS[e].g[xs_grp[e] % XS[e].n]; }
 static uint8_t xs_rows(uint32_t e) { return xs_g(e)->nrow; }
@@ -172,3 +180,4 @@ static void graph_xs(uint32_t e, const track_t *t, uint16_t c)
     static uint8_t N##_rows(void) { return xs_rows(E); }
 XS_HOOKS(0, j6x)
 XS_HOOKS(1, p5x)
+XS_HOOKS(2, ajx)

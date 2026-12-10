@@ -13,8 +13,12 @@ static void *eng_part(const track_t *t);
 #include "eng_formant.c"
 #include "eng_trio.c"
 #include "eng_wheel.c"
+#if FELUCCA_GRAIN
 #include "eng_grain.c"
-#include "eng_phys.c"           /* PHYS: DaisySP physical models (phys_dsp.c, MIT) */
+#endif
+#if FELUCCA_PHYS
+#include "eng_phys.c"           /* PHYS: DaisySP physical models (phys_dsp.c, MIT); (Skiff fork) off: FELUCCA_PHYS=1 builds it */
+#endif
 #include "eng_drum.c"           /* DRUM: the 8-lane kit (drum_voice.c) */
 #include "eng_drumx.c"          /* (Skiff) DRUM-X: JIANT FM's drum engine (drumx_voice.c, GPL-3.0-only) */
 #include "eng_noise.c"
@@ -22,6 +26,7 @@ static void *eng_part(const track_t *t);
 #if FELUCCA_JUN6
 #include "eng_jun6.c"           /* (Skiff) JUN6: a six-voice analog synth, engine 13 (SLICE's number) */
 #endif
+#include "eng_ajuno.c"          /* (Skiff) AJ6: a six-voice analog synth of the multi-stage envelopes, engine 16 */
 #include "eng_fm6.c"            /* FM6: 6-operator FM, msfa ported (fm6_core.c, Apache-2.0) */
 #include "fm4_convert.c"        /* DIGITAL's tables, and its sounds -> FM6 */
 #if FELUCCA_FM4
@@ -37,8 +42,12 @@ static void *eng_part(const track_t *t);
  * notes, blocks and renders); the switch zeroes it, the state each engine starts from at power-on (GRAIN rebuilds
  * its index, PHYS its model, from zero). Data the main loop writes (FM6's patches, WHEEL's bars) stays out. */
 typedef union {
+#if FELUCCA_PHYS
     phys_slot_t phys[PHYS_POLY];
+#endif
+#if FELUCCA_GRAIN
     gr_part_t grain;
+#endif
     drum_lane_t drum[DV_NLANE];
     drumx_lane_t drumx[DV_NLANE];
     fm6_note_t fm6[FM6_POLY];
@@ -46,6 +55,7 @@ typedef union {
 #if FELUCCA_JUN6
     j6_part_t jun6;
 #endif
+    aj_part_t aj6;
     drw_vc_t wheel[NVOICE];
 #if FELUCCA_SLICE
     int16_t slice[SLC_NV][SLC_RB];   /* SLICE's reverse windows */
@@ -62,6 +72,7 @@ typedef union {
 #if FELUCCA_JUN6
     j6_part_t jun6;
 #endif
+    aj_part_t aj6;
     drw_vc_t wheel[NVOICE];
 #if FELUCCA_SLICE
     int16_t slice[SLC_NV][SLC_RB];
@@ -82,6 +93,28 @@ static uint32_t eng_size(const track_t *t)            /* its area's bytes (the e
     return sizeof(eng_mem_t);
 }
 
+#if !FELUCCA_PHYS
+static void phys_legacy(int16_t *e) { (void)e; }     /* (project.c proj_phys, an old PHYS record: the DUST model of before 1.0 has no DSP here) */
+#endif
+/* (Skiff fork) an engine this build leaves out (GRAIN, PHYS: core.h FELUCCA_GRAIN, FELUCCA_PHYS): its number stays (the stores and
+ * the editor protocol hold it), silent, no presets, never offered (eng_ok): as DIGITAL's reserved 1 */
+#if !FELUCCA_GRAIN || !FELUCCA_PHYS
+static void gone_note_on(struct track *t, voice_t *v) { (void)t; (void)v; }
+static void gone_render(struct track *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+{
+    (void)t; (void)v; (void)out; (void)n; (void)m;
+}
+#define GONE_E {"-", 0, 0, 0, 0, F_INT, 0}
+static const engine_t ENG_GONE = {
+    .name = "-",
+    .page_title = {"-", "-"},
+    .edit = {GONE_E, GONE_E, GONE_E, GONE_E, GONE_E, GONE_E, GONE_E, GONE_E},
+    .note_on = gone_note_on,
+    .render = gone_render,
+    .knob = {P_E0, P_E1, P_E2, P_E3},
+};
+#endif
+
 /* the editor protocol, user presets and projects store these indices: append, never reorder */
 static const engine_t *const ENGINES[NENGINES] = {
     &ENG_ANALOG,                 /* 0 */
@@ -96,8 +129,16 @@ static const engine_t *const ENGINES[NENGINES] = {
     &ENG_FORMANT,                /* 5 VOICE (eng_formant.c: "voice" is a sounding note in voice.c) */
     &ENG_TRIO,                   /* 6 */
     &ENG_WHEEL,                  /* 7 */
+#if FELUCCA_GRAIN
     &ENG_GRAIN,                  /* 8 */
+#else
+    &ENG_GONE,                   /* 8: reserved (GRAIN, left out: FELUCCA_GRAIN=1 builds it) */
+#endif
+#if FELUCCA_PHYS
     &ENG_PHYS,                   /* 9 (ENGI_PHYS) */
+#else
+    &ENG_GONE,                   /* 9: reserved (PHYS, left out: FELUCCA_PHYS=1 builds it) */
+#endif
     &ENG_DRUM,                   /* 10 (ENGI_DRUM) */
     &ENG_NOISE,                  /* 11 */
     &ENG_FM6,                    /* 12 (ENGI_FM6) */
@@ -108,6 +149,7 @@ static const engine_t *const ENGINES[NENGINES] = {
 #endif
     &ENG_DRUMX,                  /* 14 (ENGI_DRUMX, Skiff) */
     &ENG_PRO5,                   /* 15 (ENGI_PRO5, Skiff) */
+    &ENG_AJ6,                    /* 16 (ENGI_AJ6, Skiff) */
 };
 
 /* a track's engine number as an index (the audio paths: a compare, cheaper than % NENGINES; a bad number: 0) */
@@ -128,9 +170,15 @@ static const char *snd_missing(const track_t *t, uint32_t *code)
         return slc_get(si) ? 0 : N_SLC_SRC[si];
     }
 #endif
+#if FELUCCA_GRAIN
     if (e != &ENG_SAMPLE && e != &ENG_GRAIN)
         return 0;
     *code = (e == &ENG_GRAIN ? 32u : 1u) + si % 32u;
+#else
+    if (e != &ENG_SAMPLE)
+        return 0;
+    *code = 1u + si % 32u;
+#endif
     return smp_set_missing(si) ? SMP_ALL_NAMES[si] : 0;
 }
 
@@ -143,7 +191,13 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #if FELUCCA_FM4
     1,                           /* DIGITAL */
 #endif
-    2, 3, 4, 5, 6, 7, 8, 9,      /* PHASE LOFI SAMPLE VOICE TRIO WHEEL GRAIN PHYS */
+    2, 3, 4, 5, 6, 7,            /* PHASE LOFI SAMPLE VOICE TRIO WHEEL */
+#if FELUCCA_GRAIN
+    8,                           /* GRAIN */
+#endif
+#if FELUCCA_PHYS
+    9,                           /* PHYS */
+#endif
     11,                          /* NOISE */
 #if FELUCCA_SLICE
     13,                          /* SLICE */
@@ -154,11 +208,16 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #if FELUCCA_JUN6
     13,                          /* JUN6 */
 #endif
+    16,                          /* AJ6 */
 };
 
 /* the engines one can pick (engine 1 only with FELUCCA_FM4), in ENGINE_ORDER: eng_ok(e), the n-th of them
  * eng_vis(n), e's place among them eng_rank(e), the next / previous one eng_step(e, dir) (wraps) */
-static int eng_ok(uint32_t e) { return e < NENGINES && (FELUCCA_FM4 || e != ENGI_DIGITAL); }
+static int eng_ok(uint32_t e)
+{
+    return e < NENGINES && (FELUCCA_FM4 || e != ENGI_DIGITAL) && (FELUCCA_GRAIN || e != ENGI_GRAIN) &&
+           (FELUCCA_PHYS || e != ENGI_PHYS);
+}
 static uint32_t eng_vis(uint32_t n) { return ENGINE_ORDER[n % NENG_SHOWN]; }
 static uint32_t eng_rank(uint32_t e)
 {

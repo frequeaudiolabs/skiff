@@ -647,6 +647,7 @@ static int engmem_switch(track_t *t, uint32_t e)      /* the UI's engine change;
         engmem_run(1);
     return t->engine == e;
 }
+#if FELUCCA_GRAIN && FELUCCA_PHYS      /* (Skiff fork: both are left out by default; -DFELUCCA_GRAIN=1 -DFELUCCA_PHYS=1 runs it) */
 static int engmem_test(void)
 {
     track_t *t = &trk[0];
@@ -681,6 +682,9 @@ static int engmem_test(void)
            (unsigned)phys_tail, (unsigned)tail, (int)pk_grain, (int)pk_phys, (unsigned)other, ok ? "ok" : "FAIL");
     return !ok;
 }
+#else
+static int engmem_test(void) { return 1; }
+#endif
 
 /* live recording: held lengths (TIE steps) and swing-aware quantising. Blocks are rendered until track t
  * is at fraction q (1/100) into step idx (its swung length); the keys go in between, as events_block

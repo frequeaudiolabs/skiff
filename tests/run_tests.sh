@@ -139,7 +139,9 @@ export AC79_SDK="${AC79_SDK:-$HOME/fw-AC79_AIoT_SDK}"
 cd "$(dirname "$0")/.."
 OUT=build/host
 mkdir -p "$OUT"
-CC="${CC:-cc} -O1 -Wall -Wno-unused-function"
+# (Skiff fork: the firmware leaves GRAIN and PHYS out by default; the host tests keep PHYS in, as they test it. Not GRAIN too:
+# with both and AJ6 there are 16 engines to pick, and the EDIT layer's white keys (ui_layer.c LY_INIT) are 15 at most)
+CC="${CC:-cc} -O1 -Wall -Wno-unused-function -DFELUCCA_PHYS=1"
 fail=0
 run() { echo "== $1"; shift; "$@" || fail=1; }
 
@@ -453,6 +455,10 @@ EOF
     mkdir -p "$OUT/jun6_bank" && mkdir -p "$OUT/jun6_syx" && cp tests/jun6_fixture.syx "$OUT/jun6_syx/" &&
         python3 tools/gen_jun6_bank.py "$OUT/jun6_bank/jun6_bank.h" "$OUT/jun6_syx" &&
         $CC -O2 -w -ffp-contract=off -I"$OUT/jun6_bank" -Ibuild/gen -Ifirmware/src -o "$OUT/jun6_test" tests/jun6_test.c -lm
+    mkdir -p "$OUT/aj6_bank" && mkdir -p "$OUT/aj6_syx" && cp tests/aj6_fixture/*.syx "$OUT/aj6_syx/" &&
+        python3 tools/gen_ajuno_bank.py "$OUT/aj6_bank/ajuno_bank.h" "$OUT/aj6_syx" &&
+        $CC -O2 -w -ffp-contract=off -I"$OUT/aj6_bank" -Ibuild/gen -Ifirmware/src -o "$OUT/aj6_test" tests/aj6_test.c -lm
+    run "AJ6: its 32 places, every sound plays and ends, six voices, the multi-stage envelopes (attack, levels, pluck, release, key), velocity, every saw / pulse / sub wave keeps the pitch, range, high-pass, gate mode, EDIT, bounded at full resonance, the record, the frames" "$OUT/aj6_test"
     mkdir -p build/jun6_demo
     run "JUN6: every sound plays and ends, six voices, EDIT, the range, sub, high-pass, gate mode, envelope polarity, LFO, keys, names, bounded at full resonance, demos" "$OUT/jun6_test" build/jun6_demo
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/noise_test" tests/noise_test.c -lm

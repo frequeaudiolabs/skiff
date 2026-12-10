@@ -499,7 +499,7 @@ for (const b of document.querySelectorAll("#bk button"))
     transfer(b.dataset.from, b.dataset.to).finally(() => all.forEach((x) => { x.disabled = false; }));
   });
 
-// the selected track's PRO5 / JUN6 sound into a .syx file (for pro5_syx/ or jun6_syx/)
+// the selected track's PRO5 / JUN6 / AJ6 sound into a .syx file (for pro5_syx/, jun6_syx/ or ajuno_syx/)
 const syxSay = (s) => { document.getElementById("syxmsg").textContent = s; };
 document.getElementById("syx").addEventListener("click", (e) => {
   e.currentTarget.blur();                                  // (the computer's keys stay the FM-1's)
@@ -510,8 +510,8 @@ document.getElementById("syx").addEventListener("click", (e) => {
   send({ type: "syx", file, name: (file.replace(/^\d+[ _.-]*/, "") || file).toUpperCase().slice(0, 12) });
 });
 function saveSyx(m) {
-  if (!m.bytes.length) return syxSay("選んでいるトラックを PRO5 か JUN6 にしてください");
-  const folder = m.bytes[1] === 0x41 ? "jun6_syx" : "pro5_syx";
+  if (!m.bytes.length) return syxSay("選んでいるトラックを PRO5、JUN6、AJ6 のどれかにしてください");
+  const folder = m.bytes[1] === 0x7D ? "ajuno_syx" : m.bytes[1] === 0x41 ? "jun6_syx" : "pro5_syx";
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([m.bytes], { type: "application/octet-stream" }));
   a.download = m.file + ".syx";

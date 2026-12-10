@@ -2942,6 +2942,7 @@ static void draw_graph(void)
         case GR_FMALL:
         case GR_J6SHEET:
         case GR_P5SHEET:
+        case GR_AJSHEET:
             cv_oy = 0;
             sheet_of(pg->graph)->draw(t, c);
             break;
