@@ -69,9 +69,10 @@ _Static_assert(NTRK <= 8 && NPART < VOICES_1CORE && VOICES_2CORE <= NVOICE * NPA
 #ifndef FELUCCA_PHYS
 #define FELUCCA_PHYS 0           /* (Skiff fork) PHYS (engine 9) is off by default: its number stays reserved (eng_ok). -DFELUCCA_PHYS=1 builds it */
 #endif
-#define NENGINES 17u             /* (Skiff) AJ6 (16) after PRO5 (15) after DRUM-X (14) after SLICE (13): the other engines keep their numbers */
+#define NENGINES 18u             /* (Skiff) SMP-DRM (17) after AJ6 (16) after PRO5 (15) after DRUM-X (14) after SLICE (13): the other engines keep their numbers */
 #define ENGI_PRO5 15u
 #define ENGI_AJ6 16u
+#define ENGI_SMPDRM 17u          /* (Skiff) SMP-DRM (eng_smpdrm.c): the SAMPLE engine's player on a drum track's lanes */
 #define ENGI_DIGITAL 1u          /* reserved without FELUCCA_FM4: never selectable (eng_ok), its sounds load as FM6 */
 #define ENGI_SLICE 13u           /* (Skiff) engine 13 is SLICE with FELUCCA_SLICE, else JUN6 (the same number: no new engine, no format change) */
 #define ENGI_JUN6 13u

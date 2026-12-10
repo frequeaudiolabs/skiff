@@ -27,6 +27,7 @@ static void *eng_part(const track_t *t);
 #include "eng_jun6.c"           /* (Skiff) JUN6: a six-voice analog synth, engine 13 (SLICE's number) */
 #endif
 #include "eng_ajuno.c"          /* (Skiff) AJ6: a six-voice analog synth of the multi-stage envelopes, engine 16 */
+#include "eng_smpdrm.c"        /* (Skiff) SMP-DRM: the LOFI KIT on a drum track's lanes (SAMPLE's player, DRUM's lanes), engine 17 */
 #include "eng_fm6.c"            /* FM6: 6-operator FM, msfa ported (fm6_core.c, Apache-2.0) */
 #include "fm4_convert.c"        /* DIGITAL's tables, and its sounds -> FM6 */
 #if FELUCCA_FM4
@@ -56,6 +57,7 @@ typedef union {
     j6_part_t jun6;
 #endif
     aj_part_t aj6;
+    sd_lane_t smpdrm[DV_NLANE];
     drw_vc_t wheel[NVOICE];
 #if FELUCCA_SLICE
     int16_t slice[SLC_NV][SLC_RB];   /* SLICE's reverse windows */
@@ -73,6 +75,7 @@ typedef union {
     j6_part_t jun6;
 #endif
     aj_part_t aj6;
+    sd_lane_t smpdrm[DV_NLANE];
     drw_vc_t wheel[NVOICE];
 #if FELUCCA_SLICE
     int16_t slice[SLC_NV][SLC_RB];
@@ -150,6 +153,7 @@ static const engine_t *const ENGINES[NENGINES] = {
     &ENG_DRUMX,                  /* 14 (ENGI_DRUMX, Skiff) */
     &ENG_PRO5,                   /* 15 (ENGI_PRO5, Skiff) */
     &ENG_AJ6,                    /* 16 (ENGI_AJ6, Skiff) */
+    &ENG_SMPDRM,                 /* 17 (ENGI_SMPDRM, Skiff) */
 };
 
 /* a track's engine number as an index (the audio paths: a compare, cheaper than % NENGINES; a bad number: 0) */
@@ -191,7 +195,7 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #if FELUCCA_FM4
     1,                           /* DIGITAL */
 #endif
-    2, 3, 4, 5, 6, 7,            /* PHASE LOFI SAMPLE VOICE TRIO WHEEL */
+    2, 3, 4, 17, 5, 6, 7,        /* PHASE LOFI SMP-SYN SMP-DRM VOICE TRIO WHEEL */
 #if FELUCCA_GRAIN
     8,                           /* GRAIN */
 #endif

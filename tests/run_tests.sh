@@ -139,9 +139,11 @@ export AC79_SDK="${AC79_SDK:-$HOME/fw-AC79_AIoT_SDK}"
 cd "$(dirname "$0")/.."
 OUT=build/host
 mkdir -p "$OUT"
-# (Skiff fork: the firmware leaves GRAIN and PHYS out by default; the host tests keep PHYS in, as they test it. Not GRAIN too:
-# with both and AJ6 there are 16 engines to pick, and the EDIT layer's white keys (ui_layer.c LY_INIT) are 15 at most)
-CC="${CC:-cc} -O1 -Wall -Wno-unused-function -DFELUCCA_PHYS=1"
+# (Skiff fork: the firmware leaves GRAIN and PHYS out by default; the host tests build it that way. The tests of PHYS and the
+# few that name it take PHYSF: with PHYS in, there are 16 engines to pick, and the EDIT layer's white keys (ui_layer.c LY_INIT)
+# are 15 at most, so no test that draws the UI can have it)
+CC="${CC:-cc} -O1 -Wall -Wno-unused-function"
+PHYSF="-DFELUCCA_PHYS=1"
 fail=0
 run() { echo "== $1"; shift; "$@" || fail=1; }
 
@@ -275,7 +277,7 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "DSP render (ANALOG preset 0)" "$OUT/hostsim" 0 0 1 "$OUT/render.wav"
     mkdir -p build/tracks_demo
     run "TRACKS: 4-track pattern, live recording (lengths, swing), voice budget, engine switch, cost" env TRACKS=build/tracks_demo "$OUT/hostsim" 0 0 1 "$OUT/tracks.wav"
-    $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/project_test" tests/project_test.c -lm
+    $CC $PHYSF -w -Ibuild/gen -Ifirmware/src -o "$OUT/project_test" tests/project_test.c -lm
     run "project formats, the converter's build (FUN1..FUN5 -> FUN6, the grid and song chain; DIGITAL -> FM6, SAMPLE PERC -> DRUM)" "$OUT/project_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/motion_test" tests/motion_test.c -lm
     run "motion, whole-step chance, FUN7 migration, song restore, ARP repeat and the 1.2 ARP modes (the converter's build)" "$OUT/motion_test"
@@ -409,16 +411,16 @@ if [ -f build/gen/felucca_tables.h ]; then
     $CC -O2 -w -DFELUCCA_CPU2=0 -Ibuild/gen -Ifirmware/src -o "$OUT/regress_cpu2_0" tests/regress.c -lm
     run "regression, a FELUCCA_CPU2=0 build (none of the second core): the same golden renders" \
         "$OUT/regress_cpu2_0" tests/golden.txt tests/cpu_baseline.txt
-    $CC -O2 -w -Ibuild/gen -Ifirmware/src -DVOICES_2CORE=8 -pthread -o "$OUT/dualcore_test" tests/dualcore_test.c -lm
+    $CC $PHYSF -O2 -w -Ibuild/gen -Ifirmware/src -DVOICES_2CORE=8 -pthread -o "$OUT/dualcore_test" tests/dualcore_test.c -lm
     run "second core: six tracks of every preset, mixes: bit for bit on one core and on two, every split" \
         "$OUT/dualcore_test"
-    $CC -O2 -w -Ibuild/gen -Ifirmware/src -pthread -o "$OUT/dualcore_budget" tests/dualcore_test.c -lm
+    $CC $PHYSF -O2 -w -Ibuild/gen -Ifirmware/src -pthread -o "$OUT/dualcore_budget" tests/dualcore_test.c -lm
     run "second core: the voice budget, 8 on one core, VOICES_2CORE ((2.5) 16) with two" env BUDGET=1 "$OUT/dualcore_budget"
     if $CC -fsanitize=thread -pthread -x c -o /dev/null - <<EOF 2>/dev/null
 int main(void) { return 0; }
 EOF
     then                                        # (Skiff 1.3) the same under ThreadSanitizer: shared state
-        $CC -O1 -g -w -Ibuild/gen -Ifirmware/src -DVOICES_2CORE=8 -fsanitize=thread -pthread -o "$OUT/dualcore_tsan" tests/dualcore_test.c -lm
+        $CC $PHYSF -O1 -g -w -Ibuild/gen -Ifirmware/src -DVOICES_2CORE=8 -fsanitize=thread -pthread -o "$OUT/dualcore_tsan" tests/dualcore_test.c -lm
         run "second core under ThreadSanitizer: the mixes of engines" \
             env TSAN_OPTIONS=halt_on_error=1 SCENE="mix:" "$OUT/dualcore_tsan"
     else
@@ -427,7 +429,7 @@ EOF
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/descdump" tests/descdump.c -lm
     echo "== parameter and engine tables as JSON (for the editor mock test)"
     "$OUT/descdump" > "$OUT/desc.json" || fail=1
-    $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/phys_test" tests/phys_test.c -lm
+    $CC $PHYSF -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/phys_test" tests/phys_test.c -lm
     mkdir -p build/phys_demo
     run "PHYS: stability C-1..G9 over the parameter corners, worst-case cost against PHASE WIRE, demos" "$OUT/phys_test" build/phys_demo
     D=${DAISYSP:-vendor/DaisySP}/Source
@@ -441,7 +443,7 @@ EOF
     else
         echo "== skip PHYS reference test (no DaisySP: set DAISYSP to a checkout)"
     fi
-    $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/drum_test" tests/drum_test.c -lm
+    $CC $PHYSF -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/drum_test" tests/drum_test.c -lm
     mkdir -p build/drum_demo
     run "DRUM: voice targets, controls, no clipping, retrigger, hat choke, the kick on a small speaker, keys, 8 lanes, cost, demos" "$OUT/drum_test" build/drum_demo
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/drumx_test" tests/drumx_test.c -lm
@@ -461,6 +463,8 @@ EOF
     run "AJ6: its 32 places, every sound plays and ends, six voices, the multi-stage envelopes (attack, levels, pluck, release, key), velocity, every saw / pulse / sub wave keeps the pitch, range, high-pass, gate mode, EDIT, bounded at full resonance, the record, the frames" "$OUT/aj6_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/lofikit_test" tests/lofikit_test.c -lm
     run "LOFI KIT: the one built-in SAMPLE set, 16 hits a key from F3 each sounds and ends, the retired set numbers play it, HOLD and BITS" "$OUT/lofikit_test"
+    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/smpdrm_test" tests/smpdrm_test.c -lm
+    run "SMP-DRM: the LOFI KIT on a drum track's lanes: the eight lanes from their GM keys, kit B, the lane mixer's LEVEL and mute, the hat choke, eight at once, a panned lane, EDIT; SMP-SYN as it was" "$OUT/smpdrm_test"
     mkdir -p build/jun6_demo
     run "JUN6: every sound plays and ends, six voices, EDIT, the range, sub, high-pass, gate mode, envelope polarity, LFO, keys, names, bounded at full resonance, demos" "$OUT/jun6_test" build/jun6_demo
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/noise_test" tests/noise_test.c -lm

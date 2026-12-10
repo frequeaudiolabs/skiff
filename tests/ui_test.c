@@ -9922,7 +9922,8 @@ static int test_six_tracks(void)
         n += TSEL->eng_req != e0;
     }
     btn_up(B_EDIT); frame();
-    bad += check("  EDIT on T5: PHYS's key says why (the engine stays); KNOB 1 never lands on PHYS or GRAIN", ok && n);
+    if (FELUCCA_PHYS)                                /* (Skiff fork: PHYS is left out by default) */
+        bad += check("  EDIT on T5: PHYS's key says why (the engine stays); KNOB 1 never lands on PHYS or GRAIN", ok && n);
     return bad;
 }
 

@@ -236,8 +236,8 @@ static voice_t *voice_alloc(track_t *t, uint32_t note)
 {
     uint32_t i, np = trk_nvoice(t), best = np, low = np, nfree = 0;
     int32_t bd = 0x7FFFFFFF;
-    if (t->engine == ENGI_DRUM || t->engine == ENGI_DRUMX) {
-        voice_t *v = t->engine == ENGI_DRUM ? drum_reuse(t, note) : drumx_reuse(t, note);
+    if (t->engine == ENGI_DRUM || t->engine == ENGI_DRUMX || t->engine == ENGI_SMPDRM) {
+        voice_t *v = t->engine == ENGI_DRUM ? drum_reuse(t, note) : t->engine == ENGI_DRUMX ? drumx_reuse(t, note) : sd_reuse(t, note);
         if (v)
             return voice_reuse(t, v);
     }
@@ -840,9 +840,15 @@ static int lanes_panned(const track_t *t)
     const int16_t *p = &t->p[P_LPAN0];
     return (p[0] | p[1] | p[2] | p[3] | p[4] | p[5] | p[6] | p[7]) != 0;
 }
+/* the lane a kit's voice plays (its pan): DRUM and DRUM-X keep it in s[0]; SMP-DRM, whose s[0..7] are SAMPLE's decoder, has it by
+ * the note (eng_smpdrm.c) */
+static inline uint32_t voice_lane(const track_t *t, const voice_t *v)
+{
+    return t->engine == ENGI_SMPDRM ? drum_lane(v->note) : (uint32_t)v->s[0] & 7u;
+}
 static __attribute__((noinline)) AUDIO_RAM void lpan_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
-    int32_t vb[CTL], pan = t->p[P_LPAN0 + ((uint32_t)v->s[0] & 7u)], w = pan < 0 ? -pan : pan;
+    int32_t vb[CTL], pan = t->p[P_LPAN0 + voice_lane(t, v)], w = pan < 0 ? -pan : pan;
     int32_t *sd = pan > 0 ? SPREAD_BUF(t) : LPAN_BUF(t);
     uint32_t i;
     n = n > CTL ? CTL : n;
@@ -966,7 +972,7 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
                 env2_tick(t, v);
             mod_voice(t, v, &m, v->fine + tune_fine + bend_fine);
         }
-        if (t->lpan_on && t->p[P_LPAN0 + ((uint32_t)v->s[0] & 7u)])   /* ((2.0, #36) a lane off C: its share of the
+        if (t->lpan_on && t->p[P_LPAN0 + voice_lane(t, v)])   /* ((2.0, #36) a lane off C: its share of the
                                                                       * sides (lpan_render) */
             lpan_render(t, v, out, n, &m);
         else if (t->engine == ENGI_SAMPLE && v->s[4] >= 0x8000)   /* ((Skiff, #21) a user sample's sound: its LEVEL and

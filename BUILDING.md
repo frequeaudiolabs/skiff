@@ -91,7 +91,10 @@ order, the first on the key F3 (16 at most; each cut at 1.2 s and stored as 4 bi
 `tools/make_lofi_kit.py` (synthesized: no recording), and you can put your own wavs there instead (the same names, or any
 names: the order of the names is the order of the keys). Without wavs in that folder the build still works, with no set in
 the SAMPLE engine: it plays a plain sine at the note's pitch, and the screen says NO SAMPLE.
-The SAMPLE engine's HOLD (EDIT, the TONE page) plays the samples without interpolation, BITS takes bits off (40 = 12 bit): together
+The kit is played by two engines: **SMP-DRM** (a drum track: eight lanes, the sequence screen's lanes and EDIT's lane mixer
+with a LEVEL, a PAN and a mute a lane, a closed hat choking the open one; KIT A and B are two sets of eight of the 16 hits) and
+**SMP-SYN** (the old SAMPLE engine: one sound a key, its own sequence and EDIT screens; user sets of the SMK-37 build).
+HOLD (EDIT, the TONE page) plays the samples without interpolation, BITS takes bits off (40 = 12 bit): together
 the SP-1200's grit.
 
 ## Browser emulator

@@ -1173,7 +1173,8 @@ static int light_tracks(void)
     request(ED_SET, a, 4);
     ok = light ? TSEL->eng_req == e0 && TSEL->preset == p0 && strstr(ui.msg, "PHYS") && strstr(ui.msg, "T1-T4 ONLY")
                : TSEL->eng_req == ENGI_PHYS;
-    bad += check("the last track: SET G_ENGSEL PHYS refused when light (the sound unchanged, said)", ok);
+    if (FELUCCA_PHYS)                                /* (Skiff fork: PHYS is left out by default) */
+        bad += check("the last track: SET G_ENGSEL PHYS refused when light (the sound unchanged, said)", ok);
     reset();
     sel_set((uint8_t)k);
     e0 = TSEL->eng_req; p0 = TSEL->preset;
