@@ -840,11 +840,11 @@ static int lanes_panned(const track_t *t)
     const int16_t *p = &t->p[P_LPAN0];
     return (p[0] | p[1] | p[2] | p[3] | p[4] | p[5] | p[6] | p[7]) != 0;
 }
-/* the lane a kit's voice plays (its pan): DRUM and DRUM-X keep it in s[0]; SMP-DRM, whose s[0..7] are SAMPLE's decoder, has it by
- * the note (eng_smpdrm.c) */
+/* the lane a kit's voice plays (its pan): DRUM and DRUM-X keep it in s[0]; SMP-DRM, whose s[0..7] are SAMPLE's decoder, in ph[2]
+ * (eng_smpdrm.c sd_note_on). No call: this is in RAM code (AUDIO_RAM), and a call to a function in flash is out of its reach */
 static inline uint32_t voice_lane(const track_t *t, const voice_t *v)
 {
-    return t->engine == ENGI_SMPDRM ? drum_lane(v->note) : (uint32_t)v->s[0] & 7u;
+    return (t->engine == ENGI_SMPDRM ? v->ph[2] : (uint32_t)v->s[0]) & 7u;
 }
 static __attribute__((noinline)) AUDIO_RAM void lpan_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {

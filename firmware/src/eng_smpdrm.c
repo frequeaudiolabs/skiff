@@ -9,7 +9,7 @@
  * SAMPLE's (the SP-1200's grit: BITS 40 is 12 bit, HOLD no interpolation). The other half of the pair is SMP-SYN: the SAMPLE
  * engine, a sound a key with its own sequence and EDIT screens (user sets, melodic sets).
  * A voice plays one lane; its SAMPLE state is in s[0..7] (so the lane is the note's, drum_lane(v->note), not s[0] as DRUM's:
- * voice.c voice_lane). A lane's one sounding voice is the lane's owner: a hit on a lane that rings takes its voice again. */
+ * voice.c voice_lane, from ph[2]). A lane's one sounding voice is the lane's owner: a hit on a lane that rings takes its voice again. */
 typedef struct {
     uint8_t owner;               /* the voice playing the lane: index + 1, 0 = none */
     int8_t st;                   /* its semitones from the zone's pitch (the GM map) */
@@ -50,6 +50,7 @@ static void sd_note_on(track_t *t, voice_t *v)
     lane = drum_lane(v->note);
     L = &K[lane];
     L->st = DX_GM[dx_gm_ix(v->note)][1];
+    v->ph[2] = lane;                                                   /* the lane, for voice.c's lane pan (s[0..7] are the decoder's) */
     L->owner = (uint8_t)(i + 1u);
     L->choke = 0;
     v->s[4] = (int32_t)(SMP_SETS[0].z0 + (nz ? SD_KIT[kit][lane] % nz : 0u));
