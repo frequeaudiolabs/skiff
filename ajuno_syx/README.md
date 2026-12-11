@@ -25,6 +25,10 @@ number in it (`MYBANK 02`).
   (SAW, PULSE, PW, PWM, SUB WV, SUB LVL, NOISE, RANGE, HPF, CUTOFF, RES, ENV AMT, KEY FLW, ENV POL, VCF LFO, VCF DYN,
   LFO RATE, LFO DLY, VIBRATO, (unused), F T1..T4, F L1..L3, F KF, A T1..T4, A L1..L3, A KF, VCA, VCA LVL, VCA DYN).
 
+The enumerated slots: SAW 0 OFF, 1..5 = S1..S5; PULSE 0 OFF, 1..3 = P1..P3; SUB WV 0..5 = 1 SQ, 1 PW, 1 G2, 1 G4, 2 SQ, 2 PW;
+RANGE 0..3 = 32', 16', 8', 4'; HPF 0 BOOST, 1 FLAT (INIT), 2 = 124 Hz, 3 = 220 Hz; ENV POL 0 +, 1 -; VCA 0 ENV, 1 GATE.
+(A frame written before the HPF steps were changed has HPF 0 meaning OFF: it is BOOST now; set it to 1.)
+
 A frame that is not that (another length, a value above 127) is skipped and counted in the build log.
 
 ## groups.txt

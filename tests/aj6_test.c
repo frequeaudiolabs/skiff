@@ -320,7 +320,7 @@ int main(int argc, char **argv)
     /* 4 the waves */
     {
         static const char *const NM[6] = {"off", "S1", "S2", "S3", "S4", "S5"};
-        double f, r[6], h[6];
+        double f, r[6], h[6], cr[6];
         int ok = 1;
         for (k = 1; k < 6u; k++) {
             t = tk(0);
@@ -330,14 +330,23 @@ int main(int argc, char **argv)
             f = hz(FS / 2u, FS / 2u + 4096u, 220.0);
             r[k] = rms(FS / 2u, FS);
             h[k] = hf(FS / 2u, FS) / r[k];                  /* the brightness: the high end against the level */
+            cr[k] = (double)peak(FS / 2u, FS) / r[k];       /* and the crest */
             ok &= close_to(f, 220.0, 0.02) && r[k] > 400;
             if (!close_to(f, 220.0, 0.02))
                 check("a saw keeps the pitch", 0, "%s: %.1f Hz", NM[k], f);
         }
         check("every saw (S1..S5) keeps the pitch (220 Hz) and sounds", ok, 0);
-        check("S2 S3 S5 are brighter than S1; S4 is another wave (the high end / the level)",
-              h[2] > h[1] * 1.04 && h[3] > h[1] * 1.04 && h[5] > h[1] * 1.04 && fabs(h[4] - h[1]) > h[1] * 0.03,
-              "%.4f %.4f %.4f %.4f %.4f", h[1], h[2], h[3], h[4], h[5]);
+        {
+            int distinct = 1;
+            uint32_t a, b2;
+            for (a = 1; a < 6u; a++)
+                for (b2 = a + 1u; b2 < 6u; b2++)
+                    distinct &= fabs(h[a] - h[b2]) > 0.0025 || fabs(cr[a] - cr[b2]) > 0.04 * cr[a];
+            check("the five saws are five different sounds (the high end / the level, all apart)", distinct, "hf/rms %.4f %.4f %.4f %.4f %.4f, crest %.2f %.2f %.2f %.2f %.2f", h[1], h[2], h[3], h[4], h[5],
+                  cr[1], cr[2], cr[3], cr[4], cr[5]);
+            check("the saws are as loud as the plain one (within 3 dB)", r[2] > r[1] * 0.7 && r[2] < r[1] * 1.4 && r[3] > r[1] * 0.7 && r[3] < r[1] * 1.4 &&
+                  r[4] > r[1] * 0.7 && r[4] < r[1] * 1.4 && r[5] > r[1] * 0.7 && r[5] < r[1] * 1.4, "rms %.0f %.0f %.0f %.0f %.0f", r[1], r[2], r[3], r[4], r[5]);
+        }
     }
     {
         double f;
@@ -354,25 +363,67 @@ int main(int argc, char **argv)
             ok &= close_to(f, 220.0, 0.03) && rms(FS / 2u, FS) > 400;
         }
         check("the pulses (P1 P2 P3) keep the pitch and sound", ok, 0);
+        {
+            double r1, r2, r3a, r3b, r2b;                    /* P1 a square, P2 a pulse of 25 %, P3 by PW: three sounds; P2 does not follow PW */
+            t = tk(0);
+            SET(t, P_AJ_SAW, 0);
+            SET(t, P_AJ_PULSE, 1);
+            SET(t, P_AJ_CUT, 127);
+            note_run(t, 57, FS);
+            r1 = rms(FS / 2u, FS);
+            t = tk(0);
+            SET(t, P_AJ_SAW, 0);
+            SET(t, P_AJ_PULSE, 2);
+            SET(t, P_AJ_PW, 10);
+            SET(t, P_AJ_CUT, 127);
+            note_run(t, 57, FS);
+            r2 = rms(FS / 2u, FS);
+            t = tk(0);
+            SET(t, P_AJ_SAW, 0);
+            SET(t, P_AJ_PULSE, 2);
+            SET(t, P_AJ_PW, 120);
+            SET(t, P_AJ_CUT, 127);
+            note_run(t, 57, FS);
+            r2b = rms(FS / 2u, FS);
+            t = tk(0);
+            SET(t, P_AJ_SAW, 0);
+            SET(t, P_AJ_PULSE, 3);
+            SET(t, P_AJ_PW, 10);
+            SET(t, P_AJ_CUT, 127);
+            note_run(t, 57, FS);
+            r3a = rms(FS / 2u, FS);
+            t = tk(0);
+            SET(t, P_AJ_SAW, 0);
+            SET(t, P_AJ_PULSE, 3);
+            SET(t, P_AJ_PW, 120);
+            SET(t, P_AJ_CUT, 127);
+            note_run(t, 57, FS);
+            r3b = rms(FS / 2u, FS);
+            check("P1 (square), P2 (25 %) are two sounds: the square is the louder (2 sqrt(d (1 - d)))", r1 > r2 * 1.1 && r2 > 300.0, "rms %.0f and %.0f", r1, r2);
+            check("P2 is fixed: PW does not move it", close_to(r2b, r2, 0.03), "rms %.0f and %.0f", r2, r2b);
+            check("P3 follows PW: a wide pulse is thin (PW 10 is near the square, PW 120 near nothing)", r3a > r3b * 1.8 && r3a > r2, "rms %.0f and %.0f", r3a, r3b);
+        }
         t = tk(0);
         SET(t, P_AJ_SAW, 0);
         SET(t, P_AJ_PULSE, 3);
         SET(t, P_AJ_PWM, 127);
+        SET(t, P_AJ_PW, 127);
         SET(t, P_AJ_RATE, 60);
         SET(t, P_AJ_CUT, 127);
         note_run(t, 57, FS * 2u);
         {
-            /* the width moves the mean of the pulse: the DC, window by window, swings with the LFO */
-            double a = dc(FS / 4u, FS / 4u + FS / 16u), b = dc(FS / 2u, FS / 2u + FS / 16u), c = dc(FS, FS + FS / 16u);
-            double mx = fmax(a, fmax(b, c)), mn = fmin(a, fmin(b, c)), rr = rms(FS / 4u, FS);
-            check("P3: the LFO sweeps the width (the mean swings with it)", mx - mn > rr * 0.15, "dc %.0f %.0f %.0f of rms %.0f", a, b, c, rr);
+            /* the width moves the loudness of a pulse of no mean (2 sqrt(d (1 - d))): window by window it swings with the LFO */
+            double a = rms(FS / 4u, FS / 4u + FS / 16u), b = rms(FS / 2u, FS / 2u + FS / 16u), c = rms(FS, FS + FS / 16u);
+            double d2 = rms(FS + FS / 4u, FS + FS / 4u + FS / 16u);
+            double mx = fmax(fmax(a, b), fmax(c, d2)), mn = fmin(fmin(a, b), fmin(c, d2));
+            check("P3: the LFO sweeps the width (the sound swings with it)", mx > mn * 1.5, "rms %.0f %.0f %.0f %.0f", a, b, c, d2);
         }
     }
     {
         double f0, f1, f2, d, r;
         int ok = 1;
         for (k = 0; k < 6u; k++) {                     /* the sub alone: 1 or 2 octaves below the note */
-            const double exp = (k < 3u ? 110.0 : 55.0);
+            const double exp = (k < 4u ? 110.0 : 55.0);
             t = tk(0);
             SET(t, P_AJ_SAW, 0);
             SET(t, P_AJ_SUBW, k);
@@ -381,13 +432,13 @@ int main(int argc, char **argv)
             note_run(t, 57, FS);
             f0 = hz(FS / 2u, FS / 2u + 8192u, exp);
             ok &= close_to(f0, exp, 0.03) && rms(FS / 2u, FS) > 300;
-            if (k == 2u) {
+            if (k == 1u || k == 2u || k == 3u) {
                 d = dc(FS / 2u, FS);
                 r = rms(FS / 2u, FS);
-                check("SUB WV 12 %: no DC offset from the narrow pulse", fabs(d) < r * 0.1, "dc %.0f of rms %.0f", d, r);
+                check("SUB WV: no DC offset from the pulse or the gated waves", fabs(d) < r * 0.1, "type %u: dc %.0f of rms %.0f", (unsigned)k, d, r);
             }
         }
-        check("SUB WV: 1 or 2 octaves below the note (110 and 55 Hz for a 220 Hz note)", ok, "last %.1f Hz", f0);
+        check("SUB WV: 1 octave below (4 waves) or 2 below (2 waves): 110 and 55 Hz for a 220 Hz note", ok, "last %.1f Hz", f0);
         t = tk(0);
         SET(t, P_AJ_SAW, 1);
         SET(t, P_AJ_RANGE, 2);
@@ -411,10 +462,18 @@ int main(int argc, char **argv)
         note_run(t, 36, FS);
         r0 = rms(FS / 2u, FS);
         t = tk(0);
-        SET(t, P_AJ_HPF, 3);
+        SET(t, P_AJ_HPF, 3);                          /* 220 Hz */
         note_run(t, 36, FS);
         r1 = rms(FS / 2u, FS);
-        check("HPF 3 takes the low end of a low note", r1 < r0 * 0.6, "rms %.0f -> %.0f", r0, r1);
+        check("HPF 220 takes the low end of a low note", r1 < r0 * 0.6, "rms %.0f -> %.0f", r0, r1);
+        t = tk(0);
+        SET(t, P_AJ_HPF, 0);                          /* BOOST: +6 dB around 106 Hz: a note of 110 Hz is louder */
+        note_run(t, 45, FS);
+        r0 = rms(FS / 2u, FS);
+        t = tk(0);
+        note_run(t, 45, FS);
+        r1 = rms(FS / 2u, FS);
+        check("HPF BOOST lifts a note near 106 Hz (FLAT is INIT's)", r0 > r1 * 1.4 && r0 < r1 * 2.3, "rms %.0f against %.0f", r0, r1);
         t = tk(0);
         SET(t, P_AJ_VCA, 1);
         SET(t, P_AJ_LEVEL, 127);

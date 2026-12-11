@@ -4,14 +4,22 @@
  * oscillator a voice with a choice of saw, pulse and sub-oscillator waves, noise, the high-pass filter in four steps, the
  * resonant four-pole low-pass filter, and what sets it apart from JUN6: a multi-stage envelope for the filter and another
  * for the amplifier (T1 L1 T2 L2 T3 L3 T4: three times to three levels, then the release; the key shortens them), the
- * velocity's own depth on each. The LFO has its delay as JUN6's. The three saw / three pulse / six sub waves are AJ6's own
- * (a saw with its octave or its twelfth added, a clipped saw; a square, a pulse at the width, a pulse swept by the LFO;
- * a pulse of 50 / 25 / 12 % one or two octaves below): meant to be tuned by ear.
+ * velocity's own depth on each. The LFO has its delay as JUN6's.
+ * The waves follow June-21 (github.com/mikerodd/june-21, GPL-3.0: a Csound emulation of that instrument and the MKS-50 whose
+ * oscillator the author made out by ear against the instrument), whose formulas I rendered with Csound and matched (the shapes
+ * below agree with them to 1 % away from the edges); here they are band-limited by PolyBLEP, with no DC (the instrument is AC
+ * coupled) and each saw at the loudness of the plain one:
+ *   PULSE  P1 a square; P2 a pulse of 25 %; P3 a pulse of PW (50 % .. 99 %), swept toward the square by the LFO as deep as PWM
+ *   SAW    S1 the saw; S2 the saw gated by a square of twice the pitch (two bursts a cycle); S3 the same gated by a pulse of the
+ *          same PW/PWM as P3; S4 gated by a square of eight times the pitch; S5 by both
+ *   SUB    one octave below: a square, a pulse of 25 %, a square of 2 x the pitch gating the second half of the cycle, the same
+ *          of 4 x; two octaves below: a square, a pulse of 25 %
+ *   HPF    BOOST (+6 dB at 106 Hz), FLAT, 124 Hz, 220 Hz
  * A sound is 39 values, the track's slots P_X0.. in order (a preset only fills them: aj_seed, from preset_fill; a track, a
  * project, an automation lane, a user preset and the editor hold the edited sound as any other). The imported sounds are
- * frames of the .syx files in ajuno_syx/ (tools/gen_ajuno_bank.py): 32 places, INIT until a file takes one. Its chorus is the track's
- * CHORUS send (the frame holds its class). EDIT 1 and 2 are offsets to CUTOFF, RES, ENV amount, the tuning, PW, SUB LEVEL,
- * and the first and last times (T1, T4) of both envelopes.
+ * frames of the .syx files in ajuno_syx/ (tools/gen_ajuno_bank.py): 32 places, INIT until a file takes one. Its chorus is the
+ * track's CHORUS send (the frame holds its class). EDIT 1 and 2 are offsets to CUTOFF, RES, ENV amount, the tuning, PW, SUB
+ * LEVEL, and the first and last times (T1, T4) of both envelopes.
  * Up to six voices (AJ_POLY); the engine's own envelope is the voice's amplitude (ownenv, as JUN6). Float maths on the FPU,
  * no tables: 2^x by a small polynomial. The part's state lives in the shared engine area (engines.c eng_mem / eng_lite). */
 #include "ajuno_bank.h"                        /* tools/gen_ajuno_bank.py: AJ_NBANK, AJ_BANK[][39], AJ_BANK_LIST */
@@ -52,9 +60,9 @@ _Static_assert(sizeof(AJ_BANK[0]) == AJ_RAW, "AJ6: gen_ajuno_bank.py and eng_aju
 
 static const char *const N_AJSAW[] = {"OFF", "S1", "S2", "S3", "S4", "S5"};
 static const char *const N_AJPUL[] = {"OFF", "P1", "P2", "P3"};
-static const char *const N_AJSUB[] = {"1 50", "1 25", "1 12", "2 50", "2 25", "2 12"};   /* octaves below, the pulse's width in % */
+static const char *const N_AJSUB[] = {"1 SQ", "1 PW", "1 G2", "1 G4", "2 SQ", "2 PW"};   /* octaves below; square, pulse of 25 %, gated by 2 x / 4 x */
 static const char *const N_AJRANGE[] = {"32'", "16'", "8'", "4'"};
-static const char *const N_AJHPF[] = {"OFF", "1", "2", "3"};
+static const char *const N_AJHPF[] = {"BOOST", "FLAT", "124", "220"};
 static const char *const N_AJPOL[] = {"+", "-"};
 static const char *const N_AJVCA[] = {"ENV", "GATE"};
 static const param_desc_t AJ_X[39] = {            /* the defaults are AJ INIT's */
@@ -62,7 +70,7 @@ static const param_desc_t AJ_X[39] = {            /* the defaults are AJ INIT's 
     {"PW", 0, 0, 127, 64, F_INT, 0},              {"PWM", 0, 0, 127, 0, F_INT, 0},
     {"SUB WV", N_AJSUB, 0, 5, 0, F_ENUM, 0},      {"SUB LVL", 0, 0, 127, 0, F_INT, 0},
     {"NOISE", 0, 0, 127, 0, F_INT, 0},            {"RANGE", N_AJRANGE, 0, 3, 2, F_ENUM, 0},
-    {"HPF", N_AJHPF, 0, 3, 0, F_ENUM, 0},         {"CUTOFF", 0, 0, 127, 100, F_INT, 0},
+    {"HPF", N_AJHPF, 0, 3, 1, F_ENUM, 0},         {"CUTOFF", 0, 0, 127, 100, F_INT, 0},
     {"RES", 0, 0, 127, 0, F_INT, 0},              {"ENV AMT", 0, 0, 127, 0, F_INT, 0},
     {"KEY FLW", 0, 0, 127, 64, F_INT, 0},         {"ENV POL", N_AJPOL, 0, 1, 0, F_ENUM, 0},
     {"VCF LFO", 0, 0, 127, 0, F_INT, 0},          {"VCF DYN", 0, 0, 127, 0, F_INT, 0},
@@ -88,14 +96,20 @@ static const char *const AJ_XT[10] = {"AJ OSC", "AJ OSC 2", "AJ VCF", "AJ VCF 2"
 _Static_assert(AJ_NALL <= 250u, "AJ6: a preset is a byte (the track stores its number)");
 /*                 saw pul pw pwm sw sl nse rng hpf cut res env key pol vl vd  rate dly vib -   F: T1 T2 T3 T4  L1  L2  L3 KF  A: T1 T2 T3 T4  L1  L2  L3 KF  vca lvl dyn */
 static const uint8_t AJ_OWN[AJ_NTP][AJ_RAW] = {
-    {1, 0, 64, 0, 0, 0, 0, 2, 0, 100, 0, 0, 64, 0, 0, 0, 40, 0, 0, 0,
+    {1, 0, 64, 0, 0, 0, 0, 2, 1, 100, 0, 0, 64, 0, 0, 0, 40, 0, 0, 0,
      0, 0, 0, 30, 127, 127, 127, 0, 0, 0, 0, 30, 127, 127, 127, 0, 0, 100, 64},          /* INIT */
 };
 
-static const int16_t AJ_HPF_G[4] = {0, 34, 100, 320};     /* the high-pass filter's coefficient * 1000 (JUN6's) */
+/* the steps' edges of S4 and S5 on a grid of 1/16 of the cycle (a step of the wave there, 0 where none): S4 is 4 u in the first
+ * half of every eighth, S5 is 2 u in the second halves of the 2nd and 4th eighths of each half. b = 0 is the wrap */
+static const float AJ_J4[16] = {0.0f, -0.25f, 0.5f, -0.75f, 1.0f, -1.25f, 1.5f, -1.75f, 2.0f, -2.25f, 2.5f, -2.75f, 3.0f, -3.25f, 3.5f, -3.75f};
+static const float AJ_J5[16] = {-2.0f, 0, 0, 0, 0, 0.625f, -0.75f, 0.875f, -1.0f, 0, 0, 0, 0, 1.625f, -1.75f, 1.875f};
+#define AJ_SG2 0.7962f                         /* each saw's gain to the plain saw's loudness (the AC rms 0.5774 over the wave's own) / 2 */
+#define AJ_SG4 0.2328f
+#define AJ_SG5 0.4624f
 
 typedef struct {
-    float z[4], hp, amp_prev, g_prev, ef, ea, ga, last;
+    float z[4], hp, hp2, bl, bb, amp_prev, g_prev, ef, ea, ga, last;     /* hp hp2: the high-pass; bl bb: the boost's filter */
     uint32_t phase, subph;
     int32_t noise;
     uint8_t stf, sta;                          /* an envelope's stage: 0 off, 1..3 on its way to L1 L2 L3, 4 held at L3, 5 release */
@@ -103,11 +117,10 @@ typedef struct {
 typedef struct {
     aj_voice_t voice[AJ_POLY];
     uint32_t lfo_ph;
-    float lfo, lfo_gain, res, level, nlvl, slvl, pw, pwm_lfo, pwm_depth, vcf_env, vcf_lfo, dco_lfo, vdyn, adyn, shi, slo;
+    float lfo, lfo_gain, res, level, nlvl, slvl, pw, pwm_lfo, pwm_m, vcf_env, vcf_lfo, dco_lfo, vdyn, adyn;
     float fR[4], fL[3], aR[4], aL[3], fkf, akf;    /* the envelopes: a step a block for the whole swing, the levels, the key's shortening */
-    int32_t cut, tune16, range16, kybd, hpf_g1000;
-    uint32_t sthr;                             /* the sub pulse's width (its phase below this: high) */
-    uint8_t saw, pulse, gate, man, delay, sshift;
+    int32_t cut, tune16, range16, kybd;
+    uint8_t saw, pulse, gate, man, delay, sshift, ssel, hpf_mode;
 } aj_part_t;
 static inline aj_part_t *aj_part_of(const track_t *t) { return (aj_part_t *)eng_part(t); }
 static inline aj_voice_t *aj_voice(track_t *t, voice_t *v) { return &aj_part_of(t)->voice[(uint32_t)(v - t->v) % AJ_POLY]; }
@@ -217,23 +230,17 @@ static void aj_block(track_t *t)
         P->dco_lfo = (float)aj_v(t, P_AJ_VIB, 0) * (24.0f / 127.0f);                       /* up to 1.5 semitones */
         P->kybd = aj_v(t, P_AJ_KEY, 0);
         P->pw = (float)pw;
-        P->pwm_depth = (float)aj_v(t, P_AJ_PWM, 0) * 0.5f;
-        P->nlvl = (float)aj_v(t, P_AJ_NOISE, 0) * (0.5f / 127.0f);
+        P->pwm_m = (float)aj_v(t, P_AJ_PWM, 0) * (1.0f / 127.0f);
+        P->nlvl = (float)aj_v(t, P_AJ_NOISE, 0) * (0.25f / 127.0f);              /* at most half the saw's height */
         P->slvl = (float)sub * (0.5f / 127.0f);
         P->vdyn = (float)aj_v(t, P_AJ_VDYN, 0) * (1.0f / 127.0f);
         P->adyn = (float)aj_v(t, P_AJ_ADYN, 0) * (1.0f / 127.0f);
         P->level = P->gate ? (float)aj_v(t, P_AJ_LEVEL, 0) * (1.0f / 127.0f) : 1.0f;     /* the level slider: gate mode only */
-        P->hpf_g1000 = AJ_HPF_G[clamp(t->p[P_AJ_HPF], 0, 3)];
+        P->hpf_mode = (uint8_t)clamp(t->p[P_AJ_HPF], 0, 3);
         P->tune16 = e[3] * 16;
         P->range16 = (range - 2) * 192;                                                  /* 32' 16' 8' 4' */
-        {                                                                                 /* the sub: 1 or 2 octaves below, 50 / 25 / 12 % wide */
-            const uint32_t d = (uint32_t)(sw % 3);
-            const float duty = d == 0u ? 0.5f : d == 1u ? 0.25f : 0.125f;
-            P->sshift = (uint8_t)(sw < 3 ? 1 : 2);
-            P->sthr = d == 0u ? 0x80000000u : d == 1u ? 0x40000000u : 0x20000000u;
-            P->shi = 2.0f * (1.0f - duty);                                                /* no DC: the mean is 0 */
-            P->slo = -2.0f * duty;
-        }
+        P->ssel = (uint8_t)sw;                                                           /* the sub: 1 octave below (0..3), 2 below (4, 5) */
+        P->sshift = (uint8_t)(sw < 4 ? 1 : 2);
         /* the LFO (a triangle), its delay (0 .. 3 s) */
         inc = (uint32_t)(0.1f * aj_exp2((float)rate * (8.2288f / 127.0f)) * (4294967296.0f / (float)FS) * (float)CTL);
         P->lfo_ph += inc;
@@ -299,9 +306,9 @@ static void aj_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vm
 {
     aj_part_t *P = aj_part_of(t);
     aj_voice_t *s = aj_voice(t, v);
-    uint32_t i, inc, thr, saw, pul, hpf, sinc, sthr;
+    uint32_t i, inc, pthr, saw, pul, hm, sinc, ssel, thr3 = 0, e3a = 0, e3c = 0;
     int32_t pitch, cp, gate_mode, last = 0;
-    float a1, g1, w, k, comp, fa, da, g, dg, hg, ma, dma, pw, vel, oct, vd;
+    float a1, g1, w, k, comp, fa, da, g, dg, ma, dma, vel, oct, vd, kpw, phi, plo, g3 = 0.0f, mu3 = 0.0f, j3a = 0.0f, j3c = 0.0f;
     if (!P || !s)
         return;
     if (!v->active && !m->amp1) {               /* a stolen voice's last block: fade its last sample to zero */
@@ -341,59 +348,126 @@ static void aj_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vm
     /* the pitch: the key, the range, EDIT's tuning, the vibrato */
     pitch = m->pitch16 + P->range16 + P->tune16 + (int32_t)(P->lfo * P->dco_lfo);
     inc = cents_inc(clamp(pitch, 0, 2047), 0, m->fine);
-    /* the pulse width: P1 a square, P2 by PW, P3 PW swept by the LFO (PWM deep); the track's SHAPE moves it */
-    pw = P->pw + (float)(m->shape - (64 << 8)) * (1.0f / 256.0f);
-    if (P->pulse == 3u)
-        pw += P->pwm_depth * P->pwm_lfo;
-    thr = P->pulse == 1u ? 0x80000000u : 0x80000000u + (uint32_t)(aj_clampf(pw, 0.0f, 127.0f) * 15218388.0f);
+    /* the pulse width of P3 and S3, as June-21 has it: PW (0..127) and the track's SHAPE; with PWM the LFO sweeps it, a triangle
+     * from the square (PW 0) to the width PW says, as deep as PWM. kpw is the part of a cycle the pulse is low (S3: off) */
+    {
+        float pwh = aj_clampf(P->pw + (float)(m->shape - (64 << 8)) * (1.0f / 256.0f), 0.0f, 127.0f);
+        float kl = pwh * (1.0f - P->pwm_m) + P->pwm_m * (P->pwm_lfo * pwh * 0.5f - pwh * 0.5f);
+        kpw = aj_clampf(0.5f - kl * (0.49f / 127.0f), 0.005f, 0.995f);
+    }
+    pul = P->pulse;                              /* the pulse is low first (kpw = L of the cycle), then high: zero mean */
+    {
+        const float L = pul == 1u ? 0.5f : pul == 2u ? 0.75f : kpw;
+        pthr = (uint32_t)(L * 4294967040.0f);
+        phi = 2.0f * L;
+        plo = -2.0f * (1.0f - L);
+    }
     saw = P->saw;
-    pul = P->pulse;
-    hpf = (uint32_t)P->hpf_g1000;
+    if (saw == 3u) {                             /* S3: the saw (2 u) where a 2x pulse is low: from kpw/2 to 1/2 of each half; its mean and loudness by the closed form */
+        const float a0 = 0.5f * kpw, a1c = 0.5f + a0;
+        float e2, sd, r;
+        mu3 = (0.25f - a0 * a0) + (1.0f - a1c * a1c);
+        e2 = (4.0f / 3.0f) * ((0.125f - a0 * a0 * a0) + (1.0f - a1c * a1c * a1c));
+        r = e2 - mu3 * mu3;
+        sd = 0.7f;
+        sd = 0.5f * (sd + r / sd);
+        sd = 0.5f * (sd + r / sd);
+        sd = 0.5f * (sd + r / sd);
+        sd = 0.5f * (sd + r / sd);
+        g3 = 0.2887f / (sd > 0.2f ? sd : 0.2f);
+        thr3 = (uint32_t)(kpw * 4294967040.0f);
+        e3a = (uint32_t)(a0 * 4294967040.0f);              /* the phase of the first start */
+        e3c = 0x80000000u + e3a;                           /* the second */
+        j3a = kpw;                                         /* the steps there: 2 u at the start */
+        j3c = 1.0f + kpw;
+    }
+    hm = P->hpf_mode;
+    ssel = P->ssel;
     sinc = inc >> P->sshift;
-    sthr = P->sthr;
     fa = s->amp_prev;
     da = (a1 - fa) * (1.0f / (float)n);
     g = s->g_prev ? s->g_prev : g1;
     dg = (g1 - g) * (1.0f / (float)n);
-    hg = (float)hpf * 0.001f;
     ma = (float)m->amp0 * (1.0f / 32768.0f);              /* the track's own amplitude over the block (its fades: voice.c) */
     dma = ((float)m->amp1 - (float)m->amp0) * (1.0f / 32768.0f) / (float)n;
     {
         uint32_t ph = s->phase, sp = s->subph;
-        float z0 = s->z[0], z1 = s->z[1], z2 = s->z[2], z3 = s->z[3], hp = s->hp;
-        const float nl = P->nlvl, sl = P->slvl, shi = P->shi * P->slvl, slo = P->slo * P->slvl;
+        float z0 = s->z[0], z1 = s->z[1], z2 = s->z[2], z3 = s->z[3], hp = s->hp, hp2 = s->hp2, bl = s->bl, bb = s->bb;
+        const float nl = P->nlvl, sl = P->slvl;
         for (i = 0; i < n; i++) {
             float x = 0.0f, u, y;
             ph += inc;
             sp += sinc;
+            u = (float)(ph >> 8) * (1.0f / 16777216.0f);
             switch (saw) {
-            case 1:                                           /* S1: the saw */
+            case 1:                                           /* S1: the saw, rising */
                 x = aj_ramp(ph, inc) * 0.5f;
                 break;
-            case 2:                                           /* S2: and its octave, half as loud */
-                x = (aj_ramp(ph, inc) + 0.5f * aj_ramp(ph << 1, inc << 1)) * (0.5f / 1.5f);
+            case 2:                                           /* S2: u in the second half of each half: 2 bursts a cycle */
+                x = ((ph >> 30) & 1u ? u : 0.0f) - 0.3125f;
+                x += 0.5f * (0.25f * aj_blep(ph - 0x40000000u, inc) - 0.5f * aj_blep(ph - 0x80000000u, inc) +
+                             0.75f * aj_blep(ph - 0xC0000000u, inc) - aj_blep(ph, inc));
+                x *= AJ_SG2;
                 break;
-            case 3:                                           /* S3: and its twelfth */
-                x = (aj_ramp(ph, inc) + 0.5f * aj_ramp(ph * 3u, inc * 3u)) * (0.5f / 1.5f);
+            case 3:                                           /* S3: 2 u where the 2x pulse of PW is low */
+                x = ((ph << 1) >= thr3 ? 2.0f * u : 0.0f) - mu3;
+                x += 0.5f * (j3a * aj_blep(ph - e3a, inc) - aj_blep(ph - 0x80000000u, inc) + j3c * aj_blep(ph - e3c, inc) -
+                             2.0f * aj_blep(ph, inc));
+                x *= g3;
                 break;
-            case 4:                                           /* S4: the saw clipped: a flatter top and bottom */
-                x = aj_clampf(aj_ramp(ph, inc) * 1.6f, -1.0f, 1.0f) * 0.5f;
+            case 4: {                                         /* S4: 4 u in the first half of every eighth */
+                const uint32_t eb = (ph + 0x08000000u) & 0xF0000000u;
+                x = (((ph >> 28) & 1u) == 0u ? 4.0f * u : 0.0f) - 0.9375f;
+                x += 0.5f * AJ_J4[eb >> 28] * aj_blep(ph - eb, inc);
+                x *= AJ_SG4;
                 break;
-            case 5:                                           /* S5: and its octave and double octave */
-                x = (aj_ramp(ph, inc) + 0.5f * aj_ramp(ph << 1, inc << 1) + 0.25f * aj_ramp(ph << 2, inc << 2)) * (0.5f / 1.75f);
+            }
+            case 5: {                                         /* S5: 2 u where both gates are on */
+                const uint32_t eb = (ph + 0x08000000u) & 0xF0000000u;
+                x = (((ph >> 30) & 1u) && ((ph >> 28) & 1u) ? 2.0f * u : 0.0f) - 0.328125f;
+                x += 0.5f * AJ_J5[eb >> 28] * aj_blep(ph - eb, inc);
+                x *= AJ_SG5;
                 break;
+            }
             default:
                 break;
             }
-            if (pul)
-                x += ((ph < thr ? 1.0f : -1.0f) + aj_blep(ph, inc) - aj_blep(ph - thr, inc)) * 0.5f;
-            if (sl > 0.0f)
-                x += sp < sthr ? shi : slo;
+            if (pul)                                          /* low for the first part of the cycle, then high */
+                x += ((ph < pthr ? plo : phi) - aj_blep(ph, inc) + aj_blep(ph - pthr, inc)) * 0.5f;
+            if (sl > 0.0f) {                                  /* the sub: no mean, the shapes as June-21's */
+                float sx;
+                switch (ssel) {
+                case 0:
+                case 4:
+                    sx = sp < 0x80000000u ? -1.0f : 1.0f;
+                    break;
+                case 1:
+                case 5:
+                    sx = sp < 0xC0000000u ? -0.5f : 1.5f;
+                    break;
+                case 2:
+                    sx = ((sp >> 31) & (sp >> 29) & 1u) ? 1.5f : -0.5f;
+                    break;
+                default:
+                    sx = ((sp >> 31) & (sp >> 28) & 1u) ? 1.5f : -0.5f;
+                    break;
+                }
+                x += sx * sl;
+            }
             if (nl > 0.0f)
                 x += (float)(int32_t)noise32(&s->noise) * (1.0f / 2147483648.0f) * nl;
-            if (hpf) {
+            if (hm == 0u) {                                   /* BOOST: +6 dB around 106 Hz (a Q of 0.7: a state-variable band) */
+                float hi;
+                bl += 0.015088f * bb;
+                hi = x - bl - 1.4142f * bb;
+                bb += 0.015088f * hi;
+                x += 1.4142f * bb;
+            } else if (hm >= 2u) {                            /* 124 Hz / 220 Hz: two one-poles in a row */
+                const float hg = hm == 2u ? 0.0114f : 0.0200f;
                 hp += hg * (x - hp);
                 x -= hp;
+                hp2 += hg * (x - hp2);
+                x -= hp2;
             }
             u = x - k * z3;
             u = aj_clampf(u, -1.5f, 1.5f);
@@ -416,6 +490,9 @@ static void aj_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vm
         s->z[2] = z2;
         s->z[3] = z3;
         s->hp = hp;
+        s->hp2 = hp2;
+        s->bl = bl;
+        s->bb = bb;
     }
     s->amp_prev = a1;
     s->g_prev = g1;

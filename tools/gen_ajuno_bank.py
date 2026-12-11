@@ -24,7 +24,7 @@ from pathlib import Path
 
 RAW = 39
 # AJ INIT (the same as eng_ajuno.c's AJ_OWN[0]: tests/aj6_test.c checks they agree)
-INIT = bytes([1, 0, 64, 0, 0, 0, 0, 2, 0, 100, 0, 0, 64, 0, 0, 0, 40, 0, 0, 0,
+INIT = bytes([1, 0, 64, 0, 0, 0, 0, 2, 1, 100, 0, 0, 64, 0, 0, 0, 40, 0, 0, 0,
               0, 0, 0, 30, 127, 127, 127, 0, 0, 0, 0, 30, 127, 127, 127, 0, 0, 100, 64])
 assert len(INIT) == RAW
 
