@@ -1897,33 +1897,24 @@ static void draw(int s)
     }
     if (s == S_SPLASH) {                          /* the power-on splash (main.c, before the UI): its lines, the version
                                                    * shown FELUCCA_VERSION (run_tests.sh: src/felucca.c's) */
-        static const char WANT[] = "Skiff|" FELUCCA_VERSION "|on Felucca 1.1.5|H\xFCgelton + community";
+        static const char WANT[] = "FREQUE|AUDIO LABS|" FELUCCA_VERSION "  Skiff on Felucca|H\xFCgelton + community";
         splash_seen[0] = 0;
         in_splash = 1;
         draw_splash();
         in_splash = 0;
-        {   /* the square whole on the screen (176 x 176 at 32,32, more than the canvas): its edges and square corners
-             * RAISE, BG just outside; its text's ink 16 px in from the left and the top (the bottom: AL_B, the hook) */
-            const int32_t q0 = 32, q1 = 32 + 176 - 1;
-            uint16_t bg = host_screen[0], ra = host_screen[(uint32_t)(q0 + 1) * 240u + (uint32_t)q0 + 1];
-            int32_t i, x, y, ix = 999, iy = 999, bad = ra == bg;
-            for (i = q0 - 1; i <= q1 + 1; i++) {
-                int32_t in = i >= q0 && i <= q1;
-                bad |= host_screen[(uint32_t)(q0 - 1) * 240u + (uint32_t)i] != bg || host_screen[(uint32_t)(q1 + 1) * 240u + (uint32_t)i] != bg
-                    || host_screen[(uint32_t)i * 240u + (uint32_t)(q0 - 1)] != bg || host_screen[(uint32_t)i * 240u + (uint32_t)(q1 + 1)] != bg;
-                if (in)
-                    bad |= host_screen[(uint32_t)q0 * 240u + (uint32_t)i] != ra || host_screen[(uint32_t)q1 * 240u + (uint32_t)i] != ra
-                        || host_screen[(uint32_t)i * 240u + (uint32_t)q0] != ra || host_screen[(uint32_t)i * 240u + (uint32_t)q1] != ra;
-            }
-            for (y = q0; y <= q1; y++)
-                for (x = q0; x <= q1; x++)
-                    if (host_screen[(uint32_t)y * 240u + (uint32_t)x] != ra) {
-                        if (x - q0 < ix) ix = x - q0;
-                        if (y - q0 < iy) iy = y - q0;
-                    }
-            if (bad || ix != 16 || iy != 16) {
-                if (rep) fprintf(rep, "FIND %-26s the splash square not whole (edges %s) or its text not 16 px in (left %d, top %d)\n",
-                                 cur_name, bad ? "off" : "ok", (int)ix, (int)iy);
+        {   /* the logo's plate (ui_logo.h, 136 x 136, its corners transparent: the screen's BG shows) centred across, 6 px
+             * from the top: the middle of each edge is the plate, each corner and the pixel outside each edge is BG */
+#define SPX(x, y) host_screen[(uint32_t)(y) * 240u + (uint32_t)(x)]
+            const int32_t lx = (240 - 136) / 2, ly = 6, lw = 136, mid = lw / 2;
+            uint16_t bg = host_screen[0];
+            int32_t bad = SPX(lx + mid, ly) == bg || SPX(lx + mid, ly + lw - 1) == bg || SPX(lx, ly + mid) == bg ||
+                          SPX(lx + lw - 1, ly + mid) == bg || SPX(lx, ly) != bg || SPX(lx + lw - 1, ly) != bg ||
+                          SPX(lx, ly + lw - 1) != bg || SPX(lx + lw - 1, ly + lw - 1) != bg ||
+                          SPX(lx + mid, ly - 1) != bg || SPX(lx + mid, ly + lw) != bg ||
+                          SPX(lx - 1, ly + mid) != bg || SPX(lx + lw, ly + mid) != bg;
+#undef SPX
+            if (bad) {
+                if (rep) fprintf(rep, "FIND %-26s the splash's logo plate is not whole and centred\n", cur_name);
                 nfind++;
             }
         }

@@ -1,16 +1,29 @@
-# Skiff licensing
+# FREQUE licensing
 
-Skiff is free software, licensed under the GNU General Public License, version 3 only
-(`GPL-3.0-only`, full text in `LICENSE`). That covers the code and its own assets. A few
-bundled or ported parts keep their own licences; they are listed below, and their licence
-texts are in `LICENSES/`.
+FREQUE is free software, licensed under the GNU General Public License, version 3 only
+(`GPL-3.0-only`, full text in `LICENSE`). That covers the code and its own assets, except the
+Freque Audio Labs logo and name (below). A few bundled or ported parts keep their own licences;
+they are listed below, and their licence texts are in `LICENSES/`.
 
-Skiff is a fork of Felucca 1.1.5 by Hügelton Instruments (<https://github.com/hugelton/Felucca>),
-under the same licence. Felucca's files keep their copyright notices; Skiff's changes are marked
-(Skiff) in the sources.
+FREQUE is a fork of Skiff 2.7 by illuminus5 (<https://github.com/illuminus5/skiff>), which is a
+fork of Felucca 1.1.5 by Hügelton Instruments (<https://github.com/hugelton/Felucca>), all under
+the same licence. Their files keep their copyright notices; Skiff's changes are marked (Skiff)
+in the sources. Below, "Skiff" means that upstream project.
 
 Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments (Felucca)
 Copyright (C) 2026 illuminus5 (Skiff's changes and additions)
+Copyright (C) 2026 Freque Audio Labs (FREQUE's changes and additions)
+
+## The Freque Audio Labs logo and name
+
+The Freque Audio Labs logo (`assets/logo/freque_icon.png`, `docs/logo/freque-logo.jpg`, and the
+picture built from the icon for the power-on screen, `build/gen/ui_logo.h`) and the names
+"Freque", "FREQUE" and "Freque Audio Labs" are **not** under the GPL. They are (C) 2026 Freque
+Audio Labs, all rights reserved; the terms are in `assets/logo/LICENSE.txt`. In short: they may
+stay in unmodified copies of this tree and in the packages as published; a modified firmware or a
+fork must not carry them (replace the icon and the texts named there). The code that draws the
+logo is GPL-3.0-only; the logo itself is not. Everything else in this tree stays as described
+below.
 
 ## What is GPL-3.0-only
 
@@ -110,10 +123,13 @@ Contributions are welcome under GPL-3.0-only.
 
 ## Trademarks
 
-"Felucca" and "Hügelton Instruments" are names of Hügelton Instruments. Skiff is not Felucca,
-and is not made, endorsed or supported by Hügelton Instruments.
+"Freque" and "Freque Audio Labs" are names of Freque Audio Labs (see above).
 
-"M-VAVE" and "FM-1" are trademarks of their respective owners. Skiff is independent
+"Felucca" and "Hügelton Instruments" are names of Hügelton Instruments; "Skiff" is the name of
+illuminus5's project. FREQUE is not Skiff or Felucca, and is not made, endorsed or supported by
+illuminus5 or Hügelton Instruments.
+
+"M-VAVE" and "FM-1" are trademarks of their respective owners. FREQUE is independent
 firmware that runs on FM-1 hardware. It is not affiliated with, endorsed by or supported
 by those owners.
 

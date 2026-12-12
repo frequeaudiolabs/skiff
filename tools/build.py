@@ -133,7 +133,8 @@ def generate():
             [tools / "gen_samples.py", GEN / "felucca_samples.h"],
             [tools / "gen_pro5_bank.py", GEN / "pro5_bank.h"],
             [tools / "gen_jun6_bank.py", GEN / "jun6_bank.h"],
-            [tools / "gen_ajuno_bank.py", GEN / "ajuno_bank.h"]]
+            [tools / "gen_ajuno_bank.py", GEN / "ajuno_bank.h"],
+            [tools / "gen_splash_logo.py", GEN / "ui_logo.h"]]
     procs = [subprocess.Popen([sys.executable, *map(str, c)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True) for c in cmds]
     failed = []

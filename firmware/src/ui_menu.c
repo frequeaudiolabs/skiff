@@ -7,14 +7,14 @@
 /* ------------------------------------------------------------ menu --- */
 /* (the rows, their values and names, usb_serial_apply: menu_items.c) */
 
-/* https://github.com/illuminus5/skiff, QR version 3, correction M, mask 3 (tools/gen_qr.py).
+/* https://github.com/frequeaudiolabs/skiff, QR version 3, correction M, mask 2 (tools/gen_qr.py; FREQUE's own repository).
  * One row per word, leftmost module in bit 0; the constant matrix needs no encoder or RAM. */
 static const uint32_t ABOUT_QR[29] = {
-    0x1FD99B7Fu, 0x1056C141u, 0x175CFA5Du, 0x174A195Du, 0x17482A5Du, 0x104D4641u,
-    0x1FD5557Fu, 0x0007F100u, 0x1A4778EDu, 0x11DF1002u, 0x0CA25A6Bu, 0x116CE8ABu,
-    0x060A9F7Eu, 0x1C49BA8Du, 0x1C5E534Eu, 0x09FCAAB0u, 0x0B1C8B47u, 0x0E84B330u,
-    0x05D19951u, 0x05C68D8Cu, 0x07F7BD7Au, 0x1F117700u, 0x0B593D7Fu, 0x0B158341u,
-    0x0DF7C45Du, 0x13AFDB5Du, 0x14940F5Du, 0x0AB12C41u, 0x0878B97Fu,
+    0x1FD92E7Fu, 0x1055A241u, 0x1750475Du, 0x1743F35Du, 0x1759215Du, 0x10419941u,
+    0x1FD5557Fu, 0x00095700u, 0x07D2627Du, 0x11DC0909u, 0x0101EFF4u, 0x0A1811BCu,
+    0x0603FEEBu, 0x11FD149Cu, 0x0734EC4Au, 0x09F81901u, 0x06AA85EEu, 0x15E921A7u,
+    0x05D1FCC9u, 0x0870BE31u, 0x1DFADEFDu, 0x1F151500u, 0x0758907Fu, 0x091DD341u,
+    0x1DF2015Du, 0x1E1F715Du, 0x0FFDE35Du, 0x0AB14C41u, 0x05CA237Fu,
 };
 
 static void draw_about_qr(int32_t x, int32_t y)
@@ -34,6 +34,15 @@ static void draw_about_qr(int32_t x, int32_t y)
 enum { MC_TEXT, MC_TITLE, MC_URL };
 typedef struct { const char *text; uint8_t kind; } menu_credit_t;
 static const menu_credit_t MENU_CREDITS[] = {
+    {"FREQUE", MC_TITLE},                      /* this firmware: Freque Audio Labs (the QR, ABOUT) */
+    {"Freque Audio Labs / GPL-3.0-only", MC_TEXT},
+    {"The logo is not under the GPL: see assets/logo/LICENSE.txt", MC_TEXT},
+    {"https://github.com/frequeaudiolabs/skiff", MC_URL},
+    {"", MC_TEXT},
+    {"SKIFF", MC_TITLE},                       /* what FREQUE is a fork of (the credit the QR used to be) */
+    {"illuminus5 / GPL-3.0-only", MC_TEXT},
+    {"https://github.com/illuminus5/skiff", MC_URL},
+    {"", MC_TEXT},
     {"FELUCCA", MC_TITLE},                     /* (Skiff 1.0) the firmware Skiff is built on */
     {"Leo Kuroshita, H\xFCgelton Instruments / GPL-3.0", MC_TEXT},
     {"https://github.com/hugelton/Felucca", MC_URL},
@@ -131,7 +140,7 @@ static int32_t menu_document(int32_t y, int draw)
 {
     uint32_t i;
     if (draw) {
-        cv_text(6, y + 2, &AF_L, "SKIFF", T_THEME);
+        cv_text(6, y + 2, &AF_L, "FREQUE", T_THEME);
         cv_text(6, y + 38, &AF_S, "Groovebox on Felucca", T_TEXT);
         cv_text(6, y + 58, &AF_M, FELUCCA_VERSION, T_THEME);
         cv_text_r(232, y + 61, &AF_S, __DATE__, T_MID, T_BG);
@@ -146,7 +155,7 @@ static int32_t menu_document(int32_t y, int draw)
         cv_text(6, y + 100, &AF_S, "Felucca (C) 2026", T_TEXT);      /* credit; GPL-3.0-only */
         cv_text(6, y + 118, &AF_S, "Leo Kuroshita, H\xFCgelton", T_TEXT);
         cv_text(6, y + 138, &AF_S, "GPL-3.0-only", T_TEXT);
-        cv_text(6, y + 160, &AF_S, "github.com/illuminus5", T_MID);
+        cv_text(6, y + 160, &AF_S, "github.com/frequeaudiolabs", T_MID);
         cv_text(6, y + 178, &AF_S, "/skiff", T_MID);
         draw_about_qr(158, y + 122);
     }
@@ -165,7 +174,7 @@ static int32_t menu_document(int32_t y, int draw)
     y = menu_text("Fonts and icons: their licences travel with the source and the release files.", y, T_TEXT, draw);
     y = menu_text("NO WARRANTY", y, T_TEXT, draw);
     y = menu_text("Full notices in source:", y + 8, T_TEXT, draw);
-    y = menu_text("github.com/illuminus5/skiff", y, T_MID, draw);
+    y = menu_text("github.com/frequeaudiolabs/skiff", y, T_MID, draw);
     return y + 4;
 }
 static int32_t menu_scroll_max(void)

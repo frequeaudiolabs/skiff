@@ -34,7 +34,7 @@ from pathlib import Path
 PALETTES = [
     # Skiff's BLOCKS look (DESIGN.md): neutral tiles, white values, the one active thing inverted white; the colour
     # is the tracks' (TRACKS)
-    ("SKIFF",  (12, 12, 12),    (30, 30, 30),    (255, 255, 255), (255, 255, 255), (255, 255, 255)),
+    ("FREQUE", (12, 12, 12),    (30, 30, 30),    (255, 255, 255), (255, 255, 255), (255, 255, 255)),
     ("HI-CON", (0, 0, 0),       (40, 40, 40),    (255, 255, 255), (255, 232, 0),   (0, 230, 255)),
     ("PAPER",  (244, 239, 228), (226, 218, 202), (34, 30, 24),    (10, 84, 70),    (172, 56, 8)),
     # (Skiff) CRYPT, design/mock_crypt.py's B TORCHLIT: stone on the dark, bone text, amber values, flame for the one
@@ -47,10 +47,10 @@ PALETTES = [
     # the tracks the colour charges red, green, blue and their anticolours cyan, magenta, yellow
     ("QUARK",  (3, 7, 12),      (10, 21, 32),    (216, 243, 255), (79, 209, 255),  (255, 224, 102)),
 ]
-SKIFF, CRYPT, NEON, QUARK = "SKIFF", "CRYPT", "NEON", "QUARK"
+SKIFF, CRYPT, NEON, QUARK = "FREQUE", "CRYPT", "NEON", "QUARK"   # (FREQUE: the default look, once SKIFF)
 # the six tracks' colours (src/gfx.c T_TRK; (Skiff phase 6) T5, T6 too): a palette not named here gives every track
 # its THEME. Told apart by lightness as well as hue, and always drawn with the track's number (never the colour alone)
-TRACKS = {"SKIFF": [(255, 90, 54), (34, 195, 180), (255, 191, 0), (149, 128, 255),    # vermilion teal amber violet
+TRACKS = {SKIFF: [(255, 90, 54), (34, 195, 180), (255, 191, 0), (149, 128, 255),    # vermilion teal amber violet
                     (255, 111, 174), (163, 230, 53)],                                 # pink lime
           "CRYPT": [(236, 110, 50), (242, 182, 60), (222, 206, 166), (232, 88, 66),   # ember gold bone blood
                     (172, 172, 92), (204, 134, 176)],                                 # olive mauve
@@ -65,7 +65,7 @@ OLD = ["GREEN", "AMBER", "CYAN", "RED", "MONO", "VIOLET", "PINK", "ICE", "WARM",
        "LIGHT", "PAPER", "SKY", "MINT", "LILAC", "ROSE", "SAND", "L-HICON"]
 OLD_TO_NEW = {"HI-CON": "HI-CON", "L-HICON": "HI-CON", "PAPER": "PAPER", "LIGHT": "PAPER", "SKY": "PAPER",
               "MINT": "PAPER", "LILAC": "PAPER", "SAND": "PAPER", "ROSE": "PAPER"}   # (the twenty's ROSE was light)
-OLD11_TO_NEW = {"HI-CON": "HI-CON", "PAPER": "PAPER", "SKIFF": "SKIFF"}           # the rest: SKIFF
+OLD11_TO_NEW = {"HI-CON": "HI-CON", "PAPER": "PAPER", "SKIFF": SKIFF}           # the rest: FREQUE (the old name SKIFF is only an old id)
 PAL_TAG = 64                       # (before THEME) stored id = PAL_TAG + an index into OLD11
 THEME_TAG = 128                    # stored id = THEME_TAG + index
 REC_DARK, REC_LIGHT = (255, 72, 72), (190, 24, 40)

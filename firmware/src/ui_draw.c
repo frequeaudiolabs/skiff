@@ -1218,83 +1218,41 @@ static void draw_columns(void)
 }
 
 
-/* The power-on splash (main.c fm1_main, web/emu felucca_web.c; 1.1.5): a RAISE square centred on the screen, square
- * corners (in every style; LINE too: RAISE from the palette's SURF), in it in AF_M, the ink SPL_PAD in from the left:
- * at the top the name and the version, the first line's capitals' top SPL_PAD down; at the bottom the maker and
- * "with community", the last line's capitals' bottom (its baseline) SPL_PAD up from the square's bottom. Both
- * margins are measured to the capitals (the descender of "community" hangs into the bottom one, as off a baseline).
- * The square (176 x 176) is more than the canvas (CV_MAX, 240 x 124): it is filled straight on the screen and its
- * two text bands drawn on it as canvases, the top one from the square's top edge, the bottom one to its bottom edge.
- * In the saved palette (settings_init before it) */
-#define SPL_SQ 176                                  /* the square (even: centred exactly) */
-#define SPL_X0 ((240u - SPL_SQ) / 2u)               /* its top-left on the screen (x and y) */
-#define SPL_PAD 16                                  /* the text's inset: left (its ink), top and bottom (the capitals) */
-#define SPL_PITCH 20                                /* line to line */
-static const char *const SPLASH_LINES[] = {"Skiff", FELUCCA_VERSION, "on Felucca 1.1.5", "H\xFCgelton + community"};
-/* a band of two lines, h tall, at y on the screen: the first line's top at ly; the two lines' capitals declared
- * against al0..al1 (mode: AL_V the band centred there, AL_B the last baseline on al1) */
-static void splash_band(uint32_t y, uint32_t h, int32_t ly, const char *const *l, uint32_t mode, int32_t al0,
-                        int32_t al1, const char *tag)
+/* The power-on splash (main.c fm1_main, web/emu felucca_web.c): the Freque Audio Labs logo on its plate (ui_logo.h,
+ * tools/gen_splash_logo.py: 4 bits a pixel, run-length coded; the plate's corners are transparent, the screen's BG
+ * shows there), centred at the top; under it the name in L, "AUDIO LABS" in the theme's colour, and at the bottom the
+ * version, what it is built on, and its makers (the credits, kept: GPL-3.0). In the saved palette (settings_init
+ * before it). The same in every theme (the logo is the brand's, and in its own colours) */
+#include "ui_logo.h"
+#define SPL_LOGO_Y 6                                /* the plate's top; it is centred across */
+#define SPL_NAME_Y (SPL_LOGO_Y + LOGO_H + 4)        /* FREQUE (L, 34 tall) */
+#define SPL_SUB_Y (SPL_NAME_Y + 35)                 /* AUDIO LABS (S, 16 tall) */
+#define SPL_CRED_Y 204                              /* the two credit lines (S), 16 apart: the last ends at 236 */
+static void draw_logo(uint32_t x0, uint32_t y0)
 {
-    cv_begin(SPL_SQ, h, T_RAISE);
-    GFX_HOOK_ALIGN(0, al0, 0, al1, mode | AL_N(2), tag);
-    cv_text_on(SPL_PAD, ly, &AF_M, l[0], T_TEXT, T_RAISE);
-    cv_text_on(SPL_PAD, ly + SPL_PITCH, &AF_M, l[1], T_TEXT, T_RAISE);
-    cv_blit(SPL_X0, y);
+    uint32_t i = 0, x = 0, y = 0;
+    cv_begin(LOGO_W, LOGO_H, T_BG);
+    while (y < LOGO_H && i < sizeof LOGO_RLE) {         /* a byte: the colour (0 = none) << 4, the run - 1 */
+        uint32_t b = LOGO_RLE[i++], v = b >> 4, n = (b & 15u) + 1u;
+        for (; n && y < LOGO_H; n--) {
+            if (v)
+                cv_pset((int32_t)x, (int32_t)y, LOGO_PAL[v]);
+            if (++x == LOGO_W) {
+                x = 0;
+                y++;
+            }
+        }
+    }
+    cv_blit(x0, y0);
 }
 static void draw_splash(void)
 {
-    int32_t h = SPL_PAD - AF_M_CAP_Y + SPL_PITCH + AF_M.h;     /* a band: its two lines, the descenders in */
-    int32_t lb = h - SPL_PAD - AF_M_CAP_H - AF_M_CAP_Y;         /* the bottom band's last line: its top */
     lcd_fill(0, 0, 240, 240, T_BG);
-    lcd_fill(SPL_X0, SPL_X0, SPL_SQ, SPL_SQ, T_RAISE);
-    splash_band(SPL_X0, (uint32_t)h, SPL_PAD - AF_M_CAP_Y, SPLASH_LINES, AL_V, SPL_PAD,
-                SPL_PAD + SPL_PITCH + AF_M_CAP_H, "splash name + version SPL_PAD from the top");
-    splash_band(SPL_X0 + SPL_SQ - (uint32_t)h, (uint32_t)h, lb - SPL_PITCH, SPLASH_LINES + 2, AL_B, 0, h - SPL_PAD,
-                "splash maker's baseline SPL_PAD from the bottom");
-    if (ux.crypt) {   /* (Skiff) CRYPT: a skull between two torches, between the bands (design/mock_crypt.py splash) */
-        cv_begin(SPL_SQ, 40, T_RAISE);
-        cr_torch(36, 8, 0, 2);
-        cr_spritez(SPL_SQ / 2 - 13, 6, SPR_SKULL, T_TEXT, T_RAISE, 3);
-        cr_torch(SPL_SQ - 46, 8, 1, 2);
-        cv_blit(SPL_X0, 98);
-    } else if (ux.quark) {   /* (Skiff Q2) QUARK: an atom in a collision's tracks (design/mock_quark.py splash), on the
-         * card as the other scenes are, whole ((1.0) no band of BG: it read as a squished box of another colour; 72 rows
-         * between the bands, not 40: the turned orbits were cut) */
-        uint32_t k;
-        cv_begin(SPL_SQ, 72, T_RAISE);
-        cv_cy0 = 0;
-        qk_burst(SPL_SQ / 2, 36, 6, 7u, 36, T_RAISE);
-        cv_rect(0, 0, SPL_PAD, 72, T_RAISE);              /* (the tracks kept off the margins) */
-        cv_rect(SPL_SQ - SPL_PAD, 0, SPL_PAD, 72, T_RAISE);
-        for (k = 0; k < 3u; k++) {                        /* the orbits a sixth of a turn apart, the far ones dimmer; */
-            uint32_t rot = k * 0x2AAAAAAAu, ph = 0x18000000u + k * 0x56000000u;   /* an electron on each */
-            int32_t ex = 30 * QK_COS(ph) / 32767, ey = 9 * QK_SIN(ph) / 32767;
-            qk_ellipse(SPL_SQ / 2, 36, 30, 9, rot, ux_mix(T_THEME, T_RAISE, 25 * k), 40);
-            qk_disc(SPL_SQ / 2 + (ex * QK_COS(rot) - ey * QK_SIN(rot)) / 32767,
-                    36 + (ex * QK_SIN(rot) + ey * QK_COS(rot)) / 32767, 1, T_ACCENT);
-        }
-        qk_disc(SPL_SQ / 2, 33, 2, T_TRK(0));             /* the nucleus: its quarks */
-        qk_disc(SPL_SQ / 2 + 3, 38, 2, T_TRK(1));
-        qk_disc(SPL_SQ / 2 - 3, 38, 2, T_TRK(2));
-        cv_blit(SPL_X0, 84);
-    } else if (ux.neon) {   /* (Skiff N3) NEON: the striped sun on the horizon, palms, the grid floor, the car on it
-         * (design/mock_neon.py splash) */
-        cv_begin(SPL_SQ, 40, T_RAISE);
-        ne_sun(SPL_SQ / 2, 24, 20, 0);
-        cv_rect(SPL_PAD, 24, SPL_SQ - 2 * SPL_PAD, 16, T_BG);   /* (SPL_PAD in, as the text: the square whole) */
-        ne_grid(SPL_PAD, SPL_SQ - SPL_PAD, 24, 40, T_THEME, T_BG);
-        cv_rect(SPL_PAD, 24, SPL_SQ - 2 * SPL_PAD, 1, T_THEME);
-        ne_palm(SPL_PAD + 4, 6, T_BG);
-        ne_palm(SPL_SQ - SPL_PAD - 22, 9, T_BG);
-        ne_car(SPL_SQ / 2 + 14, 30, SPR_CAR, 1, T_THEME, 30, T_BG);
-        cv_blit(SPL_X0, 98);
-    } else {   /* Skiff: the tracks' colours, a block each, between the bands (centred: 18 px in from each side; (phase 6)
-         * six: 20 px, 24 apart, design/mock_p6.py splash) */
-        uint32_t k;
-        for (k = 0; k < NTRK; k++)
-            lcd_fill(SPL_X0 + 18u + k * 24u, 108, 20, 20, T_TRK(k));
-    }
+    draw_logo((240u - LOGO_W) / 2u, SPL_LOGO_Y);
+    draw_text_box(0, SPL_NAME_Y, 240, &AF_L, "FREQUE", T_TEXT, 1);
+    draw_text_box(0, SPL_SUB_Y, 240, &AF_S, "AUDIO LABS", T_THEME, 1);
+    draw_text_box(0, SPL_CRED_Y, 240, &AF_S, FELUCCA_VERSION "  Skiff on Felucca", T_MID, 1);
+    draw_text_box(0, SPL_CRED_Y + 16, 240, &AF_S, "H\xFCgelton + community", T_MID, 1);
     lcd_sync();
 }
 
