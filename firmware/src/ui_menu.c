@@ -7,14 +7,14 @@
 /* ------------------------------------------------------------ menu --- */
 /* (the rows, their values and names, usb_serial_apply: menu_items.c) */
 
-/* https://github.com/frequeaudiolabs/skiff, QR version 3, correction M, mask 2 (tools/gen_qr.py; FREQUE's own repository).
+/* https://github.com/frequeaudiolabs/freque, QR version 3, correction M, mask 5 (tools/gen_qr.py; FREQUE's own repository).
  * One row per word, leftmost module in bit 0; the constant matrix needs no encoder or RAM. */
 static const uint32_t ABOUT_QR[29] = {
-    0x1FD92E7Fu, 0x1055A241u, 0x1750475Du, 0x1743F35Du, 0x1759215Du, 0x10419941u,
-    0x1FD5557Fu, 0x00095700u, 0x07D2627Du, 0x11DC0909u, 0x0101EFF4u, 0x0A1811BCu,
-    0x0603FEEBu, 0x11FD149Cu, 0x0734EC4Au, 0x09F81901u, 0x06AA85EEu, 0x15E921A7u,
-    0x05D1FCC9u, 0x0870BE31u, 0x1DFADEFDu, 0x1F151500u, 0x0758907Fu, 0x091DD341u,
-    0x1DF2015Du, 0x1E1F715Du, 0x0FFDE35Du, 0x0AB14C41u, 0x05CA237Fu,
+    0x1FC2207Fu, 0x10543741u, 0x17511B5Du, 0x17532D5Du, 0x1759125Du, 0x10414C41u,
+    0x1FD5557Fu, 0x0009D700u, 0x0E726741u, 0x0DAD9EA6u, 0x01018C59u, 0x0238C899u,
+    0x10D89177u, 0x19DDC9B3u, 0x0734C2E0u, 0x15899DAEu, 0x06AAE472u, 0x1DC9833Bu,
+    0x130AA94Fu, 0x00505095u, 0x1DFA8E5Du, 0x0314E300u, 0x0758EA7Fu, 0x091D2041u,
+    0x0BF9345Du, 0x163FB45Du, 0x0FFDE65Du, 0x16C0B841u, 0x05CA5D7Fu,
 };
 
 static void draw_about_qr(int32_t x, int32_t y)
@@ -37,7 +37,7 @@ static const menu_credit_t MENU_CREDITS[] = {
     {"FREQUE", MC_TITLE},                      /* this firmware: Freque Audio Labs (the QR, ABOUT) */
     {"Freque Audio Labs / GPL-3.0-only", MC_TEXT},
     {"The logo is not under the GPL: see assets/logo/LICENSE.txt", MC_TEXT},
-    {"https://github.com/frequeaudiolabs/skiff", MC_URL},
+    {"https://github.com/frequeaudiolabs/freque", MC_URL},
     {"", MC_TEXT},
     {"SKIFF", MC_TITLE},                       /* what FREQUE is a fork of (the credit the QR used to be) */
     {"illuminus5 / GPL-3.0-only", MC_TEXT},
@@ -156,7 +156,7 @@ static int32_t menu_document(int32_t y, int draw)
         cv_text(6, y + 118, &AF_S, "Leo Kuroshita, H\xFCgelton", T_TEXT);
         cv_text(6, y + 138, &AF_S, "GPL-3.0-only", T_TEXT);
         cv_text(6, y + 160, &AF_S, "github.com/frequeaudiolabs", T_MID);
-        cv_text(6, y + 178, &AF_S, "/skiff", T_MID);
+        cv_text(6, y + 178, &AF_S, "/freque", T_MID);
         draw_about_qr(158, y + 122);
     }
     y = menu_text("CREDITS", y + 216, T_THEME, draw) + 8;
@@ -174,7 +174,7 @@ static int32_t menu_document(int32_t y, int draw)
     y = menu_text("Fonts and icons: their licences travel with the source and the release files.", y, T_TEXT, draw);
     y = menu_text("NO WARRANTY", y, T_TEXT, draw);
     y = menu_text("Full notices in source:", y + 8, T_TEXT, draw);
-    y = menu_text("github.com/frequeaudiolabs/skiff", y, T_MID, draw);
+    y = menu_text("github.com/frequeaudiolabs/freque", y, T_MID, draw);
     return y + 4;
 }
 static int32_t menu_scroll_max(void)

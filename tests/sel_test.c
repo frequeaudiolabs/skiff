@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* (SEL redesign) KEY / SCALE / CHORD / POLY against the real keyboard code: the Freaque Step Sequencer's scales and
+/* (SEL redesign) KEY / SCALE / CHORD / POLY against the real keyboard code: the Freque Step Sequencer's scales and
  * chord tables, keys outside a SCALE silent, POLY 1 = no chord, the chord built on the key, steps written. */
 #define UI_TEST_NO_MAIN 1
 #include "ui_test.c"

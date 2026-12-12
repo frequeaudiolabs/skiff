@@ -14,7 +14,7 @@
  * key, mchord for a MIDI note) and its release ends exactly those, so CHRD / VOIC changed while it is held
  * leave nothing hanging. A note several sources hold sounds once and ends with the last of them. */
 /* (SEL redesign) the chord keys: with POLY 2..4 one key plays a chord on it (the key is the root); POLY 1 = no chord.
- * CHORD picks the type (the Freaque Step Sequencer's tables): POLY 3 the triad of the type, POLY 4 its four-note
+ * CHORD picks the type (the Freque Step Sequencer's tables): POLY 3 the triad of the type, POLY 4 its four-note
  * form, POLY 2 the first two tones of the triad. At most CHORD_MAX notes, notes outside 0..127 left out.
  * The key is mapped first (kb_map: the scale, the octave), the chord is built on the note it gives. A key outside
  * the SCALE (kb_map KB_SILENT) plays nothing. MONO / LEGATO / UNISON parts play the chord's root only; a kit (the

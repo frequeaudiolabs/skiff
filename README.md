@@ -46,7 +46,7 @@ Installing replaces the firmware of your unit. You do it at your own risk; keep 
 back.
 
 1. Get a package, `FM-1_xxx.fwsc`: on GitHub, **Actions › build-dev**, the latest green run, **Artifacts ›
-   skiff-build**.
+   freque-build**.
 2. Save the unit's contents first (the browser emulator, below, can read them from the unit to a file).
 3. With the unit connected by USB: `python3 tools/fm1_install.py PACKAGE.fwsc`. Python 3.8 or later is enough.
 4. To go back to the official firmware, give the installer the official M-VAVE file (V15 or V16, which you download
@@ -56,8 +56,8 @@ A package's name must begin with `FM-1_` (the unit checks it).
 
 ## Try it in a browser
 
-**Actions › build-emu › Artifacts › skiff-emu**: unzip it, then in the folder above `skiff-emu`,
-`python3 -m http.server 8790` and open <http://localhost:8790/skiff-emu/emu/>. It runs the same code as the unit.
+**Actions › build-emu › Artifacts › freque-emu**: unzip it, then in the folder above `freque-emu`,
+`python3 -m http.server 8790` and open <http://localhost:8790/freque-emu/emu/>. It runs the same code as the unit.
 
 ## Build
 

@@ -10,7 +10,7 @@ static const char *const N_DIV[] = {"1/4", "1/8", "1/16", "1/32", "8T", "16T", "
  * LFO SYNC keep N_DIV's ten (fx.c delay_samples) */
 static const char *const N_DTIME[] = {"1/4", "1/8", "1/16", "1/32", "8T", "16T", "1/2", "1/1", "2BAR", "4BAR",
                                       "1/8D", "1/16D", "1/4D"};
-/* (SEL redesign) the Freaque Step Sequencer's scales; OFF = no scale (every key plays) */
+/* (SEL redesign) the Freque Step Sequencer's scales; OFF = no scale (every key plays) */
 static const char *const N_SCALE[] = {"OFF",     "MAJOR",   "N.MINOR", "H.MINOR", "M.MINOR", "MAJ.PEN",
                                     "MIN.PEN", "BLUES",   "PHRYG",   "LYDIAN",  "MIXOLY",  "LOCRIAN"};
 static const char *const N_ONOFF[] = {"OFF", "ON"};
@@ -19,7 +19,7 @@ static const char *const N_ONOFF[] = {"OFF", "ON"};
  * the white keys as WHITE, the black keys single notes of the scale (seq.c kb_pitch, kb_solo) */
 static const char *const N_RDEN[] = {"LOW", "MID", "HIGH"};   /* (SEL redesign) RDM: the notes in the steps, 25 / 50 / 75 % */
 static const char *const N_QUANT[] = {"OFF", "SNAP", "WHITE", "SEQ", "SEQ+T", "SOLO"};   /* ((1.3) SEQ+T appended) */
-/* chord keys (chord.c): the chord's type (the Freaque Step Sequencer's); POLY 1 = no chord */
+/* chord keys (chord.c): the chord's type (the Freque Step Sequencer's); POLY 1 = no chord */
 static const char *const N_CHRD[] = {"MAJ", "MIN", "7TH", "MJ7", "MN7", "6TH", "SS4", "DIM", "AUG", "AD9"};
 static const char *const N_VOIC[] = {"1", "2", "3", "4"};   /* POLY: the notes a key plays (P_VOIC = POLY - 1) */
 static const char *const N_VOICE[] = {"POLY", "MONO", "LEG", "UNI"};   /* V_POLY .. V_UNISON */

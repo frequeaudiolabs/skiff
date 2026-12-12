@@ -13,7 +13,7 @@
  * held length as TIE steps (rec_note, rec_hold, rec_release). With the ARP on, the notes the arp
  * plays are recorded, not the keys held (what plays back is what was heard). A key or MIDI note plays a
  * chord when the track's CHRD is on (chord.c): its notes go through the same input as so many keys. */
-/* (SEL redesign) the scales of the Freaque Step Sequencer. 0 = OFF: every key plays (no scale). Any other: only the
+/* (SEL redesign) the scales of the Freque Step Sequencer. 0 = OFF: every key plays (no scale). Any other: only the
  * notes of the scale (relative to ROOT = KEY) play; the other keys are silent and are not stepped in */
 #define B(n) (1u << (n))
 static const uint16_t SCALE_MASK[] = {

@@ -26,4 +26,4 @@ What needs written permission
     (firmware/src/ui_draw.c draw_splash) and of ABOUT (firmware/src/ui_menu.c), with your own.
     The credits to Skiff, Felucca and the others stay.
 
-Questions or permission: through the issues of https://github.com/frequeaudiolabs/skiff
+Questions or permission: through the issues of https://github.com/frequeaudiolabs/freque
