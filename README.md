@@ -45,14 +45,15 @@ The controls and the features the two share are described in Skiff's own README,
 Installing replaces the firmware of your unit. You do it at your own risk; keep the official package, so you can go
 back.
 
-1. Get a package, `FM-1_xxx.fwsc`: on GitHub, **Actions › build-dev**, the latest green run, **Artifacts ›
-   freque-build**.
+1. Get a package: `freque-X.Y.fwsc` from the repository's **Releases** page. (A build of the latest commit is
+   `felucca.fwsc`: **Actions › build-dev**, the latest green run, **Artifacts › freque-build**.)
 2. Save the unit's contents first (the browser emulator, below, can read them from the unit to a file).
 3. With the unit connected by USB: `python3 tools/fm1_install.py PACKAGE.fwsc`. Python 3.8 or later is enough.
 4. To go back to the official firmware, give the installer the official M-VAVE file (V15 or V16, which you download
-   yourself): `python3 tools/fm1_install.py FM-1_015.fwsc`.
+   yourself; here it is called `FM-1.fwsc`): `python3 tools/fm1_install.py FM-1.fwsc`.
 
-A package's name must begin with `FM-1_` (the unit checks it).
+Inside, a package's product name begins with `FM-1_` (a release is `FM-1_7XY`, a build of the latest commit
+`FM-1_700`): the unit checks it, and `tools/build.py` sets it.
 
 ## Try it in a browser
 
@@ -61,7 +62,9 @@ A package's name must begin with `FM-1_` (the unit checks it).
 
 ## Build
 
-Every commit is built by GitHub Actions (`build-dev` for the firmware, `build-emu` for the emulator). To build on
+Every commit is built by GitHub Actions (`build-dev` for the firmware, `build-emu` for the emulator). A release is made
+by hand: **Actions › release › Run workflow**, with the version (one digit each, `0.1`); it builds `freque-0.1.fwsc`
+and puts it on a GitHub release `v0.1`. To build on
 your own computer you need the JieLi toolchain and SDK: see [BUILDING.md](BUILDING.md). The host tests
 (`tests/run_tests.sh`) need only a C compiler and Python with Pillow. Two of them (UI and EDITOR) are known to fail,
 and are not fixed yet.
