@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Freaque Audio Labs (Skiff: JUN6) */
+ * Copyright (C) 2026 Freque Audio Labs (Skiff: JUN6) */
 /* JUN6: a polyphonic analog-style synth after the six-voice instrument of 1984: one oscillator a voice (saw, pulse
  * with its width by hand or by the LFO, a sub square an octave below, noise), the high-pass filter in four steps, the
  * resonant four-pole low-pass filter, one envelope for the filter and the amplifier, the LFO with its delay, the three

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Freaque Audio Labs (Skiff: AJ6) */
+ * Copyright (C) 2026 Freque Audio Labs (Skiff: AJ6) */
 /* AJ6: a polyphonic analog-style synth in the manner of the six-voice instrument of 1985 that followed the JUNO-106: one
  * oscillator a voice with a choice of saw, pulse and sub-oscillator waves, noise, the high-pass filter in four steps, the
  * resonant four-pole low-pass filter, and what sets it apart from JUN6: a multi-stage envelope for the filter and another

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 Freaque Audio Labs (Skiff)
+# Copyright (C) 2026 Freque Audio Labs (Skiff)
 """Synthesize the LOFI KIT: sixteen drum one-shots in the manner of an SP-1200 (12 bit, 26.04 kHz), into assets/lofi-kit/.
 
   python3 tools/make_lofi_kit.py            (writes assets/lofi-kit/NN_NAME.wav)

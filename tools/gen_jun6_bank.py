@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 Freaque Audio Labs (Skiff)
+# Copyright (C) 2026 Freque Audio Labs (Skiff)
 """JUN6's imported sounds: JUNO-106 patch dumps from jun6_syx/*.syx, as a header.
 
   tools/gen_jun6_bank.py OUT.h [SYXDIR]

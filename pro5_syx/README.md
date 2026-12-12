@@ -12,7 +12,9 @@ Put Prophet-5 / Prophet-10 (Rev 4) program dumps here (`*.syx`: one program or a
   in the build log.
 - Rev 4 files are Sequential's free factory banks (sequential.com/support/download/prophet-5-10-sounds/). A file of the
   1978-84 instrument (it starts F0 01 01, 40 programs of 53 bytes) is another format and is not read: the build log says so.
-- These are somebody's sounds: keep Sequential's factory files out of a public repository.
+- `FREQUE_pro5_sounds.syx` holds FREQUE's own 24 sounds, made from the engine's parameters by `tools/make_own_patches.py`
+  (a first pass, by ear of the numbers: meant to be replaced by sounds made on the unit). Sequential's factory files are
+  somebody's sounds: keep them out of a public repository.
 
 (日本語)ここにProphet-5/10のプログラムダンプ(.syx)を入れると、ビルド時にPRO5の音色として埋め込まれます。
 Sequential社のファイルは、公開リポジトリに置かないでください。

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 Freaque Audio Labs (Skiff)
+# Copyright (C) 2026 Freque Audio Labs (Skiff)
 """PRO5's imported sounds: Prophet-5 / Prophet-10 (Rev 4) program dumps from pro5_syx/*.syx, as a header.
 
   tools/gen_pro5_bank.py OUT.h [SYXDIR]

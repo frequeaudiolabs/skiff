@@ -63,7 +63,7 @@ A package's name must begin with `FM-1_` (the unit checks it).
 
 Every commit is built by GitHub Actions (`build-dev` for the firmware, `build-emu` for the emulator). To build on
 your own computer you need the JieLi toolchain and SDK: see [BUILDING.md](BUILDING.md). The host tests
-(`tests/run_tests.sh`) need only a C compiler and Python with Pillow. Some of them (JUN6, PRO5, UI and a few more) are known to fail,
+(`tests/run_tests.sh`) need only a C compiler and Python with Pillow. Two of them (UI and EDITOR) are known to fail,
 and are not fixed yet.
 
 ## Licence and credits

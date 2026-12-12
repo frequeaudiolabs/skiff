@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Freaque Audio Labs (Skiff), on tests/aj6_test.c's harness */
+ * Copyright (C) 2026 Freque Audio Labs (Skiff), on tests/aj6_test.c's harness */
 /* The SAMPLE engine's LOFI KIT (assets/lofi-kit/, tools/gen_samples.py): the only built-in set; 16 hits a key from F3, each
  * sounds and ends; the keys outside are silent; the retired set numbers play the kit; HOLD and BITS change the sound;
  * the data is what the flash can spare.   build/host/lofikit_test */

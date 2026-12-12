@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Freaque Audio Labs (Skiff), on tests/jun6_test.c's harness */
+ * Copyright (C) 2026 Freque Audio Labs (Skiff), on tests/jun6_test.c's harness */
 /* AJ6 (src/eng_ajuno.c, a six-voice analog-style synth of multi-stage envelopes) on the host, through hostsim.c:
  *   build/host/aj6_test    (built with -I<dir of ajuno_bank.h made from tests/aj6_fixture/>: three sounds, then INIT)
  * 1. the engine: selectable (engine 16), the name, its places (32, INIT where no file took one), GRAIN and PHYS left out.

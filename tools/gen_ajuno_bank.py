@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 Freaque Audio Labs (Skiff)
+# Copyright (C) 2026 Freque Audio Labs (Skiff)
 """AJ6's imported sounds: the frames of ajuno_syx/*.syx, as a header. AJ6 always has its places, INIT until a file takes one.
 
   tools/gen_ajuno_bank.py OUT.h [SYXDIR]

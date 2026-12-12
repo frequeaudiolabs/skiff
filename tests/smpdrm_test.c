@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Freaque Audio Labs (Skiff), on tests/lofikit_test.c's harness */
+ * Copyright (C) 2026 Freque Audio Labs (Skiff), on tests/lofikit_test.c's harness */
 /* SMP-DRM (src/eng_smpdrm.c: the LOFI KIT on a drum track's lanes) and its pair SMP-SYN (the SAMPLE engine), on the host.
  * 1. the engines: names, a drum track (drum_engine), picked in the list after SMP-SYN.
  * 2. each of the eight lanes sounds from its General MIDI keys and ends; kit B is another sound; a hit takes its lane's voice again.

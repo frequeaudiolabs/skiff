@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Freaque Audio Labs (Skiff), on tests/drumx_test.c's harness */
+ * Copyright (C) 2026 Freque Audio Labs (Skiff), on tests/drumx_test.c's harness */
 /* PRO5 (src/eng_pro5.c, after Melodee's Prophet-5 engine) on the host, through hostsim.c:
  *   build/host/pro5_test [DEMODIR]    (built with -I<dir of pro5_bank.h made from tests/pro5_fixture.syx>: four sounds)
  * 1. every sound (INIT and the eight): a chord sounds (peak above -40 dBFS), stays under full scale, has little DC

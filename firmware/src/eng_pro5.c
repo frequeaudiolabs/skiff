@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Kerem Kilic (Ellic Studio) (Melodee's Prophet-5 engine, e9b07b4, as fm1-dock's modules/prophet
  * took it: eng_prophet_test.c; github.com/keremimo/melodee, GPL-3.0-only)
- * Copyright (C) 2026 Freaque Audio Labs (Skiff: PRO5, the engine on Skiff's voices) */
+ * Copyright (C) 2026 Freque Audio Labs (Skiff: PRO5, the engine on Skiff's voices) */
 /* PRO5: a polyphonic analog-style synth after the five-voice instrument of 1978, as Melodee models it: two band-limited
  * oscillators with sync, Poly-Mod, two filter characters, both envelopes, glide, unison (the track's UNI), Vintage.
  * Up to three voices (P5_POLY; Melodee's eight need the second core and 72 KB: not here). The engine's own

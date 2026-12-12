@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 Freaque Audio Labs (Skiff)
+# Copyright (C) 2026 Freque Audio Labs (Skiff)
 """tests/jun6_fixture.syx: JUNO-106 patch frames of our own for tests/jun6_test.c (no factory sound): three patches,
 one repeat of the first (a different patch byte), a single-parameter message and a frame of the wrong length."""
 import sys

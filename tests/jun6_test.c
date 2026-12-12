@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Freaque Audio Labs (Skiff), on tests/pro5_test.c's harness */
+ * Copyright (C) 2026 Freque Audio Labs (Skiff), on tests/pro5_test.c's harness */
 /* JUN6 (src/eng_jun6.c, a six-voice analog-style synth after the JUNO-106) on the host, through hostsim.c:
  *   build/host/jun6_test [DEMODIR]    (built with -I<dir of jun6_bank.h made from tests/jun6_fixture.syx>: three sounds)
  * 1. every sound: a chord sounds, stays under full scale, ends after the release.

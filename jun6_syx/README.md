@@ -11,5 +11,10 @@ the engine reads them the way the instrument does (see the top of firmware/src/e
 * Names: `J6 A11` .. `J6 B88` (bank, group, number) from the patch byte of the dump; the instrument has no names.
 * The chorus I or II of the patch sets the track's CHORUS send when the sound loads; JUN6's own chorus is that send.
 
+`FREQUE_jun6_sounds.syx` holds FREQUE's own 24 patches (`tools/make_own_patches.py`, a first pass: meant to be replaced by
+sounds made on the unit). In patch order, J6 A11 to A38: sub bass, saw bass, pluck bass, squelch bass, soft lead, PWM
+lead, saw lead, square lead, warm pad, strings, PWM pad, glass pad, choir pad, brass, brass stab, brass swell, electric
+piano, clav, organ, bell, wind, sweep, wobble bass, drone.
+
 **Roland's factory patches are Roland's:** a public repository with them in it shows them to everyone. Keep this
 folder out of a public repository (a private fork is safer), or put in only patches you made yourself.

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Freaque Audio Labs (Skiff: SMP-DRM) */
+ * Copyright (C) 2026 Freque Audio Labs (Skiff: SMP-DRM) */
 /* SMP-DRM: the SAMPLE engine's player on DRUM's lanes: a drum track (seq.c drum_track) of eight lanes, KICK SNARE CLAP HAT CL
  * HAT OP TOM RIM BELL, each lane one hit of the LOFI KIT (assets/lofi-kit/): the sequence screen's lanes, EDIT's LANE MIXER
  * (a LEVEL and a PAN a lane, the mutes), the closed hat choking the open one, the kick the duck's source: all DRUM's, by
