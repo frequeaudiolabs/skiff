@@ -38,40 +38,57 @@ def plate_mask(size, radius, ss=4):
     return m
 
 
-def palette(img, k):
-    """k colours by a k-means on the pixels, a rare colour weighted up (the eyes' cyan, the highlights: a plain median cut
-    drops them). Deterministic: the start is farthest-point, from the commonest colour"""
-    import numpy as np
-    px = np.asarray(img).reshape(-1, 3).astype(float)
-    key = (px // 32).astype(int)
-    code = key[:, 0] * 64 + key[:, 1] * 8 + key[:, 2]
-    cnt = np.bincount(code, minlength=512)
-    w = 1.0 / np.sqrt(cnt[code])                      # the rarer the colour's cell, the more each pixel counts
-    cen = [px[np.argmax(cnt[code])]]
+def palette(colors, k):
+    """k colours by a k-means over the distinct colours (colors: {rgb: pixel count}), a rare colour weighted up (the eyes'
+    cyan, the highlights: a plain median cut drops them). Pure Python, deterministic: the start is farthest-point,
+    from the commonest colour"""
+    items = sorted(colors.items())
+    cells = {}
+    for (r, g, b), n in items:
+        cells[(r // 32, g // 32, b // 32)] = cells.get((r // 32, g // 32, b // 32), 0) + n
+    px = [c for c, _ in items]
+    w = [n / (cells[(c[0] // 32, c[1] // 32, c[2] // 32)] ** 0.5) for c, n in items]   # (the rarer the cell, the more each counts)
+
+    def d2(p, q):
+        return (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2
+
+    top = max(range(len(items)), key=lambda i: (items[i][1], -i))
+    cen = [px[top]]
     for _ in range(k - 1):
-        d = np.min([((px - c) ** 2).sum(1) for c in cen], axis=0) * w
-        cen.append(px[np.argmax(d)])
-    cen = np.array(cen)
-    for _ in range(40):
-        d = ((px[:, None, :] - cen[None, :, :]) ** 2).sum(2)
-        a = d.argmin(1)
-        for j in range(k):
-            m = a == j
-            if m.any():
-                cen[j] = (px[m] * w[m, None]).sum(0) / w[m].sum()
+        far = max(range(len(px)), key=lambda i: (min(d2(px[i], c) for c in cen) * w[i], -i))
+        cen.append(px[far])
+    cen = [tuple(float(v) for v in c) for c in cen]
+    for _ in range(30):
+        sums = [[0.0, 0.0, 0.0, 0.0] for _ in cen]
+        for i, p in enumerate(px):
+            j = min(range(k), key=lambda j: (d2(p, cen[j]), j))
+            sj = sums[j]
+            sj[0] += p[0] * w[i]
+            sj[1] += p[1] * w[i]
+            sj[2] += p[2] * w[i]
+            sj[3] += w[i]
+        new = [(sj[0] / sj[3], sj[1] / sj[3], sj[2] / sj[3]) if sj[3] else c for sj, c in zip(sums, cen)]
+        if new == cen:
+            break
+        cen = new
     return [tuple(int(round(v)) for v in c) for c in cen]
 
 
 def build():
-    import numpy as np
     img = Image.open(SRC).convert("RGB").filter(ImageFilter.MedianFilter(5))   # the paper's grain out before it is cut down
     img = img.resize((SIZE, SIZE), Image.LANCZOS)
-    cols = palette(img, NCOL)
-    px = np.asarray(img).reshape(-1, 3).astype(float)
-    cen = np.array(cols, dtype=float)
-    near = ((px[:, None, :] - cen[None, :, :]) ** 2).sum(2).argmin(1)
+    raw = img.tobytes()
+    pix = [(raw[i], raw[i + 1], raw[i + 2]) for i in range(0, len(raw), 3)]
+    count = {}
+    for c in pix:
+        count[c] = count.get(c, 0) + 1
+    cols = palette(count, NCOL)
+    near = {}
+    for c in count:
+        near[c] = min(range(NCOL), key=lambda j: ((c[0] - cols[j][0]) ** 2 + (c[1] - cols[j][1]) ** 2 +
+                                                  (c[2] - cols[j][2]) ** 2, j))
     mask = plate_mask(SIZE, RADIUS)
-    idx = [int(near[y * SIZE + x]) + 1 if mask[y][x] else 0 for y in range(SIZE) for x in range(SIZE)]
+    idx = [near[pix[y * SIZE + x]] + 1 if mask[y][x] else 0 for y in range(SIZE) for x in range(SIZE)]
     return cols, idx
 
 
